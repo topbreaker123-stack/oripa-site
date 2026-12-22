@@ -166,3 +166,13 @@ test('관리자 기능과 변경 요청은 권한과 출처를 확인한다', as
   for (let i = 0; i < 10; i += 1) assert.equal((await guess('POST', '/api/admin/login', { password: 'wrong' })).status, 401);
   assert.equal((await guess('POST', '/api/admin/login', { password: 'wrong' })).status, 429);
 });
+
+test('SESSION_SECRET 이 없어도 자동으로 만든 값으로 로그인이 유지된다', async () => {
+  const saved = process.env.SESSION_SECRET;
+  delete process.env.SESSION_SECRET;
+  try {
+    const call = await app.buyer('자동서명');
+    assert.equal((await call('GET', '/api/me')).data.user.name, '자동서명');
+    assert.equal((await app.client()('GET', '/api/me')).data.user, null);
+  } finally { process.env.SESSION_SECRET = saved; }
+});

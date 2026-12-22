@@ -1,4 +1,5 @@
 // 여러 화면이 함께 쓰는 표시 도구
+import { cardArt } from './art.js';
 import { html, show } from './html.js';
 
 export const won = (n) => `${n.toLocaleString('ko-KR')}원`;
@@ -67,4 +68,4 @@ export function errorView(root, error, retry) {
 
 export const thumb = (product) => product.image
   ? html`<img class="thumb" src="${product.image}" alt="${product.name}">`
-  : html`<div class="thumb thumb-empty" role="img" aria-label="${product.name} 이미지 자리"><span>상품 이미지 준비 중</span></div>`;
+  : html`<div class="thumb thumb-art">${cardArt(product.total)}</div>`;

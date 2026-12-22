@@ -6,10 +6,10 @@ export default {
   domain: 'https://bbumcard.online',
 
   // 유튜브 채널 주소를 넣으세요. 비어 있으면 유튜브의 "뿜카드" 검색 결과로 연결됩니다.
-  youtube: { name: '뿜카드', url: 'https://www.youtube.com/@뿜카드' },
+  youtube: { name: '뿜카드', url: '' },
 
   // 스마트스토어 상품 주소. 비어 있으면 버튼이 나오지 않습니다.
-  smartstoreUrl: 'https://smartstore.naver.com/topbreaker/products/13965301692',
+  smartstoreUrl: '',
 
   // 메인 상단 방송 안내. date 가 지나면 자동으로 사라집니다.
   nextBroadcast: { date: '2026-12-23', text: '다음 방송은 12월 23일(수) 저녁이에요.' },
@@ -30,7 +30,7 @@ export default {
     // 약관이 바뀌면 version 을 올리세요. 회원에게 다시 동의를 받습니다.
     version: '2026-12-draft',
     effectiveDate: '[시행일 입력]',
-    shippingFee: '3,000원 별도, 제주·도서 지역 5,000원 추가',
+    shippingFee: '[배송비 정책 입력]',
     refundWindow: '[청약철회 기간 및 조건 입력]',
     expiredStorage: '[보관 기간 만료 카드 처리 방법 입력]',
   },

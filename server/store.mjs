@@ -10,6 +10,7 @@
 //   inquiries/{회원}/{문의}           1:1 문의와 답변
 //   files/{회원}/{파일}               문의 첨부 이미지
 //   limits/{종류}/{대상}              반복 시도 제한 기록
+//   secrets/session                   자동으로 만든 로그인 쿠키 서명 값
 import { getStore } from '@netlify/blobs';
 import { HttpError } from './http.mjs';
 

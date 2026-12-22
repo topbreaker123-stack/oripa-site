@@ -2,6 +2,7 @@
 import products from '/data/products.js';
 import site from '/data/site.js';
 import { post, session } from '../lib/api.js';
+import { starIcon } from '../lib/art.js';
 import { gridKeys, legend, numberGrid, paintGrid, watchBoard } from '../lib/board.js';
 import { fillable, html, show } from '../lib/html.js';
 import { badge, busy, thumb, toast, won } from '../lib/ui.js';
@@ -55,7 +56,7 @@ export default function product(root, { params, query, navigate }) {
     <section class="block" aria-labelledby="numbers-title">
       <div class="block-head">
         <div>
-          <h2 id="numbers-title">번호 선택</h2>
+          <h2 class="sec" id="numbers-title">${starIcon}번호 선택</h2>
           <p class="muted">원하는 번호를 고르세요. 고르지 않은 수량은 남은 번호 중에서 자동으로 정해져요.</p>
         </div>
         ${legend(['-', 'r', 's', 'o'])}
@@ -65,10 +66,8 @@ export default function product(root, { params, query, navigate }) {
     </section>
 
     <section class="block" aria-labelledby="hits-title">
-      <h2 id="hits-title">힛 카드 ${p.hits.length}장</h2>
-      <ol class="hits">${p.hits.map((name) => html`<li>${fillable(name)}</li>`)}</ol>
-      ${p.rest ? html`<p class="fine">${p.rest}</p>` : ''}
-      ${p.lastOne ? html`<p class="fine">라스트원: ${p.lastOne}</p>` : ''}
+      <h2 class="sec" id="hits-title">${starIcon}힛 카드 ${p.hits.length}장</h2>
+      <ol class="hits">${p.hits.map((name) => html`<li><span>${fillable(name)}</span></li>`)}</ol>
     </section>`);
 
   const $ = (id) => root.querySelector(`#${id}`);

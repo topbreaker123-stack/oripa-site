@@ -4,8 +4,9 @@ export function readSettings(env = process.env, deployContext = 'production') {
   const test = mode === 'test';
   const problems = [];
 
+  // 비워 두면 첫 요청 때 무작위 값을 만들어 저장소에 보관합니다(server/auth.mjs 의 ensureSecret).
   const secretOk = (env.SESSION_SECRET || '').length >= 32;
-  if (!secretOk) problems.push('SESSION_SECRET 을 32자 이상으로 설정해야 로그인할 수 있어요.');
+  if (env.SESSION_SECRET && !secretOk) problems.push('SESSION_SECRET 이 32자보다 짧아 쓰지 않고, 자동으로 만든 값을 쓰고 있어요.');
   const adminOk = (env.ADMIN_PASSWORD || '').length >= 12;
   if (!adminOk) problems.push('ADMIN_PASSWORD 를 12자 이상으로 설정해야 관리자 화면을 쓸 수 있어요.');
 

@@ -10,7 +10,6 @@ import { startLocalBlobs } from './local-blobs.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 if (existsSync(join(root, '.env'))) process.loadEnvFile(join(root, '.env'));
 process.env.APP_MODE ||= 'test';
-process.env.SESSION_SECRET ||= 'local-development-only-secret-0000';
 process.env.ADMIN_PASSWORD ||= 'local-admin-password';
 await startLocalBlobs(join(root, '.data'));
 

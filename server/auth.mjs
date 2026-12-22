@@ -30,6 +30,13 @@ function unseal(settings, purpose, token) {
   }
 }
 
+// SESSION_SECRET 환경변수가 없으면 한 번만 만들어 저장해 두고 계속 씁니다.
+export async function ensureSecret(settings, store) {
+  if (settings.secret) return;
+  await store.create('secrets/session', { value: randomBytes(32).toString('hex') });
+  settings.secret = (await store.get('secrets/session')).value;
+}
+
 const isSecure = (req) => new URL(req.url).protocol === 'https:';
 const cookieName = (req, name) => (isSecure(req) ? `__Host-${name}` : name);
 

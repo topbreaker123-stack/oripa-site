@@ -1,5 +1,5 @@
 // 주문 확인과 결제 수단 선택
-import { get, post } from '../lib/api.js';
+import { get, post, session } from '../lib/api.js';
 import { html, show } from '../lib/html.js';
 import { openPayment } from '../lib/providers.js';
 import { busy, formError, won } from '../lib/ui.js';
@@ -38,6 +38,7 @@ export default async function checkout(root, { params, navigate }) {
         <p class="total"><span>총 결제 금액</span><strong>${won(order.amount)}</strong></p>
         <label class="check"><input type="checkbox" name="agree"><span>주문 내용과 환불·취소 정책을 확인했고 결제에 동의해요.</span></label>
         <p class="fine"><a href="/terms" target="_blank">이용약관</a> <a href="/privacy" target="_blank">개인정보처리방침</a> <a href="/refund" target="_blank">환불·취소 정책</a></p>
+        ${session.mode === 'test' ? html`<p class="fine">테스트 모드라 실제 돈은 빠져나가지 않아요.</p>` : ''}
         <p class="error" role="alert"></p>
         <button class="btn btn-primary btn-wide">${won(order.amount)} 결제하기</button>
         <button type="button" class="btn btn-wide" id="cancel">주문 취소</button>

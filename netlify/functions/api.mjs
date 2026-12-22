@@ -120,11 +120,13 @@ export default async function handle(req, context = {}) {
     if (!route) throw new HttpError(405, 'BAD_METHOD', '허용되지 않은 요청이에요.');
     const settings = readSettings(process.env, context.deploy?.context);
     if (req.method !== 'GET') assertSameOrigin(req, settings.siteUrl);
+    const store = openStore(settings.storeName);
+    if (url.pathname !== '/api/board') await auth.ensureSecret(settings, store);
     return await route.handler({
       req,
       url,
       settings,
-      store: openStore(settings.storeName),
+      store,
       ip: context.ip,
       id: route.pattern.exec(url.pathname).groups?.id,
       body: (max) => readJson(req, max),

@@ -10,7 +10,7 @@
 | [`README.md`](README.md) | 실행, 배포, 환경변수, 연동 안내 |
 | [`FILES.md`](FILES.md) | 이 파일 목록 |
 | [`public/index.html`](public/index.html) | 모든 화면의 시작 HTML |
-| [`public/css/style.css`](public/css/style.css) | 전체 디자인(색, 버튼, 배지, 표, 폼, 번호판, 현황판, 모바일) |
+| [`public/css/style.css`](public/css/style.css) | 전체 디자인(브랜드 색, 배너, 카드 효과, 버튼, 배지, 표, 폼, 번호판, 현황판, 모바일) |
 | [`public/images/favicon.svg`](public/images/favicon.svg) | 브라우저 탭 아이콘 |
 | [`public/data/site.js`](public/data/site.js) | 사업자 정보, 채널 주소, 방송 안내, 보관 기간 등 공통 설정 |
 | [`public/data/products.js`](public/data/products.js) | 상품 데이터(피카츄 오리파 200구, 62,900원) |
@@ -19,6 +19,7 @@
 | [`public/data/policies/privacy.js`](public/data/policies/privacy.js) | 개인정보처리방침 본문 |
 | [`public/data/policies/refund.js`](public/data/policies/refund.js) | 환불·취소 정책 본문 |
 | [`public/js/app.js`](public/js/app.js) | 화면 전환, 머리말·꼬리말, ?display=1 판별 |
+| [`public/js/lib/art.js`](public/js/lib/art.js) | 직접 그린 카드 그림, 별 무늬, 로고 표시(SVG) |
 | [`public/js/lib/api.js`](public/js/lib/api.js) | 서버 요청과 로그인 상태 |
 | [`public/js/lib/board.js`](public/js/lib/board.js) | 번호판 표시와 자동 갱신(상세, 관리자, 현황판 공용) |
 | [`public/js/lib/html.js`](public/js/lib/html.js) | 안전한 HTML 조각 만들기 |

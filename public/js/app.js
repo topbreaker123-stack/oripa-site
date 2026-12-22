@@ -1,6 +1,7 @@
 // 화면 전환과 공통 머리말·꼬리말
 import site from '/data/site.js';
 import { post, refreshSession, session } from './lib/api.js';
+import { brandMark } from './lib/art.js';
 import { fillable, html, show } from './lib/html.js';
 import { errorView, toast } from './lib/ui.js';
 
@@ -33,11 +34,9 @@ const youtubeUrl = site.youtube.url || `https://www.youtube.com/results?search_q
 export function drawFrame() {
   const here = location.pathname;
   const link = (to, label) => html`<a href="${to}" ${here === to ? html`aria-current="page"` : ''}>${label}</a>`;
-  show(document.getElementById('notice'), session.mode === 'test'
-    ? html`<p class="testbar">테스트 모드예요. 로그인, 인증, 결제가 모두 연습용이고 실제 돈은 오가지 않아요.</p>` : '');
   show(document.getElementById('header'), html`
     <div class="wrap header-in">
-      <a class="brand" href="/">${site.name}</a>
+      <a class="brand" href="/">${brandMark}${site.name}</a>
       <nav aria-label="주요 메뉴">
         ${link('/', '오리파')}
         ${link('/vault', '보관함')}
@@ -78,6 +77,7 @@ export function drawFrame() {
         <div><dt>이메일</dt><dd>${fillable(b.email)}</dd></div>
         <div><dt>상담 시간</dt><dd>${fillable(b.hours)}</dd></div>
       </dl>
+      ${session.mode === 'test' ? html`<p class="fine">테스트 모드로 실행 중이에요. 실제 결제는 되지 않아요.</p>` : ''}
     </div>`);
 }
 
@@ -131,7 +131,7 @@ function start() {
   });
   window.addEventListener('popstate', () => render(true));
   refreshSession()
-    .catch(() => toast('서버와 연결되지 않아 일부 기능을 쓸 수 없어요.'))
+    .catch(() => {}) // 연결이 안 되면 구매·로그인 버튼만 준비 중으로 남기고 화면은 그대로 엽니다.
     .finally(() => render(false));
 }
 

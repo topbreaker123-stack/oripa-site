@@ -27,7 +27,12 @@ npm run dev:sample   # 예시 데이터를 넣고 시작. 빈 상태로 시작�
 | 상품 가격, 수량, 판매 상태, 이미지 | `public/data/products.js` |
 | 사업자 정보, 유튜브·스마트스토어 주소, 방송 안내, 배송비 | `public/data/site.js` |
 | 이용약관, 개인정보처리방침, 환불 정책 | `public/data/policies/*.js` |
-| 색, 간격, 글자 크기 | `public/css/style.css` 맨 위 |
+| 브랜드 색, 간격, 그림자 | `public/css/style.css` 맨 위 |
+| 카드 그림, 로고 표시 | `public/js/lib/art.js` |
+
+카드 그림과 무늬는 모두 도형과 그라데이션으로 직접 그린 SVG·CSS이고, 외부 이미지·폰트·캐릭터 그림은 쓰지 않았습니다. 상품 사진을 넣을 때는 사용 권한이 있는 이미지만 쓰세요.
+
+첫 화면에는 팝업이 없습니다. 약관 동의와 성인인증은 로그인·구매할 때만, 테스트 모드 안내는 푸터와 로그인·결제 화면에만 나옵니다.
 
 `[대괄호]`로 된 값은 아직 정해지지 않은 항목입니다. 화면에도 회색으로 그대로 보이니 공개 전에 채워 주세요.
 약관을 확정하면 각 파일의 `draft`를 `''`로 비우고 `site.js`의 `policy.version`을 바꾸세요. 회원에게 다시 동의를 받습니다.
@@ -62,7 +67,7 @@ git add -A && git commit -m "홈페이지 새로 제작" && git push -u origin r
 | 이름 | 필요할 때 | 값 |
 |---|---|---|
 | `APP_MODE` | 항상 | `live` 운영, `test` 테스트. 비우면 `live` |
-| `SESSION_SECRET` | 항상 | 32자 이상 무작위 문자열. `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` 로 만들 수 있습니다 |
+| `SESSION_SECRET` | 선택 | 로그인 쿠키 서명 값, 32자 이상. 비우면 자동으로 만들어 보관합니다 |
 | `ADMIN_PASSWORD` | 항상 | 관리자 비밀번호, 12자 이상 |
 | `SITE_URL` | 구글 로그인 | `https://bbumcard.online` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | 구글 로그인 | Google Cloud Console에서 발급 |
@@ -79,7 +84,7 @@ Netlify에서는 환경변수를 배포 종류별로 다르게 넣을 수 있습
 
 ## 5. 방송 준비
 
-`APP_MODE=live`, `SESSION_SECRET`, `ADMIN_PASSWORD` 세 개만 있으면 현황판과 관리자 화면을 쓸 수 있습니다. 구글 로그인, 성인인증, 결제 연동을 기다리지 않아도 됩니다.
+`ADMIN_PASSWORD` 하나만 있으면 현황판과 관리자 화면을 쓸 수 있습니다. 구글 로그인, 성인인증, 결제 연동을 기다리지 않아도 됩니다.
 
 1. `/admin`에 로그인해 스마트스토어에서 이미 팔린 번호를 입력하고(예: `3, 10-15`) **판매로 바꾸기**를 누릅니다.
 2. OBS에 **브라우저** 소스를 추가합니다. URL `https://bbumcard.online/?display=1`, 너비 1920, 높이 1080.
