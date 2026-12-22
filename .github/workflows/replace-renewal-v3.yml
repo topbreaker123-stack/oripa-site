@@ -1,0 +1,44 @@
+name: replace-renewal-v3
+on:
+  push:
+    branches: [renewal]
+    paths: ["*-bbumcard-site-v3.zip"]
+permissions:
+  contents: write
+jobs:
+  replace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: renewal
+      - name: Replace site with v3 zip contents
+        run: |
+          set -e
+          ZIP=$(ls *-bbumcard-site-v3.zip | head -n 1)
+          echo "zip: $ZIP"
+          rm -rf /tmp/site && mkdir -p /tmp/site
+          unzip -o "$ZIP" -d /tmp/site
+          rm -rf /tmp/site/__MACOSX
+          find /tmp/site -name .DS_Store -delete
+          ls -la /tmp/site
+          COUNT=$(find /tmp/site -mindepth 1 -maxdepth 1 | wc -l)
+          SRC=/tmp/site
+          if [ "$COUNT" -eq 1 ]; then
+            ONLY=$(find /tmp/site -mindepth 1 -maxdepth 1)
+            if [ -d "$ONLY" ]; then SRC="$ONLY"; fi
+          fi
+          echo "src: $SRC"
+          ls -la "$SRC"
+          test -f "$SRC/netlify.toml" -o -d "$SRC/public"
+          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .github -exec rm -rf {} +
+          cp -a "$SRC"/. ./
+          rm -f *-bbumcard-site-v*.zip .github/workflows/replace-renewal-v3.yml .github/workflows/replace-renewal.yml
+          rmdir .github/workflows .github 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git commit -m "Renewal v3: replace with revised homepage code"
+          git push origin HEAD:renewal
