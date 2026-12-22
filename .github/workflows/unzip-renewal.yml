@@ -1,0 +1,31 @@
+name: unzip-renewal
+on:
+  push:
+    branches: [renewal]
+    paths: ["bbumcard-site-filled.zip"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: renewal
+      - name: Extract site to root
+        run: |
+          set -e
+          rm -rf /tmp/site && mkdir -p /tmp/site
+          unzip -o bbumcard-site-filled.zip -d /tmp/site
+          ls -la /tmp/site
+          test -d /tmp/site/bbumcard-site
+          cp -a /tmp/site/bbumcard-site/. ./
+          rm -f bbumcard-site-filled.zip .github/workflows/unzip-renewal.yml
+          rmdir .github/workflows .github 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git status --short
+          git commit -m "Renewal: upload Claude homepage code"
+          git push origin HEAD:renewal
