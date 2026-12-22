@@ -1,4 +1,6 @@
 // 포트원 V2 휴대폰 본인인증(다날, KG이니시스 등 채널은 포트원 콘솔에서 선택) 연동
+import { logError } from '../../log.mjs';
+
 export const clientParams = (settings, requestId) => ({
   provider: 'portone',
   requestId,
@@ -24,7 +26,7 @@ export async function verify(settings, requestId) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate || '')) throw new Error('no birthDate');
     return { ok: true, birthDate };
   } catch (error) {
-    console.error('portone verify failed', error.message);
+    logError('portone verify', error);
     return { ok: false, reason: 'error' };
   }
 }

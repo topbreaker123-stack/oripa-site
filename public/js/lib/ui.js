@@ -4,6 +4,9 @@ import { html, show } from './html.js';
 
 export const won = (n) => `${n.toLocaleString('ko-KR')}원`;
 
+// 결제하지 않은 주문에서 다시 시작할 화면
+export const backLink = (o) => (o.kind === 'shipping' ? '/vault' : `/products/${o.slug}?qty=${o.qty}&numbers=${o.numbers.join(',')}`);
+
 const dateFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' });
 const timeFormat = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 export const date = (v) => (v ? dateFormat.format(new Date(v)) : '-');

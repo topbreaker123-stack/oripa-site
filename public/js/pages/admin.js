@@ -1,4 +1,5 @@
 // 관리자: 번호 상태(판매, 개봉), 구글 시트와 이득구간, 주문, 배송, 문의
+import site from '/data/site.js';
 import { get, post } from '../lib/api.js';
 import { gridKeys, legend, numberGrid, paintGrid } from '../lib/board.js';
 import { loadProducts } from '../lib/catalog.js';
@@ -219,20 +220,20 @@ async function orders(root) {
         return html`<tr>
           <td data-label="주문 일시">${dateTime(o.createdAt)}<small class="code">${o.pgOrderId || o.id}</small></td>
           <td data-label="구매자">${who(o)}</td>
-          <td data-label="번호">${o.numbers.join(', ')}</td>
+          <td data-label="번호">${o.numbers.join(', ')}${o.kind === 'shipping' ? html`<small>배송비</small>` : ''}</td>
           <td data-label="금액" class="num">${won(o.amount)}</td>
           <td data-label="상태">${badge(overdue ? 'expired' : o.status)}</td>
           <td data-label="처리">
             ${o.status === 'confirming' ? html`<button type="button" class="btn btn-small" data-act="check" data-uid="${o.uid}" data-id="${o.id}">결과 확인</button>` : ''}
-            ${['paid', 'refunding'].includes(o.status) ? html`<button type="button" class="btn btn-small" data-act="refund" data-uid="${o.uid}" data-id="${o.id}" data-sum="${won(o.amount)}">전액 환불</button>` : ''}
+            ${['paid', 'refunding'].includes(o.status) ? html`<button type="button" class="btn btn-small" data-act="refund" data-uid="${o.uid}" data-id="${o.id}" data-sum="${won(o.amount)}" data-kind="${o.kind || ''}">전액 환불</button>` : ''}
           </td></tr>`;
       })}</tbody></table></div>`
     : empty('아직 주문이 없어요', '홈페이지에서 결제한 주문이 여기에 보여요.'));
   root.onclick = (e) => {
     const b = e.target.closest('[data-act]');
     if (!b) return;
-    const { act, uid, id, sum } = b.dataset;
-    if (act === 'refund' && !window.confirm(`${sum}을 전액 환불할까요? 번호는 다시 판매 상태로 풀려요.`)) return;
+    const { act, uid, id, sum, kind } = b.dataset;
+    if (act === 'refund' && !window.confirm(`${sum}을 전액 환불할까요? ${kind === 'shipping' ? '배송 신청이 취소되고 카드는 보관함으로 돌아가요.' : '번호는 다시 판매 상태로 풀려요.'}`)) return;
     busy(b, async () => {
       await post(`/api/admin/orders/${act}`, { uid, id });
       toast(act === 'refund' ? '환불했어요.' : '결과를 다시 확인했어요.');
@@ -245,12 +246,12 @@ async function shipping(root) {
   const rows = await get('/api/admin/shipping');
   show(root, rows.length ? html`<ul class="cards">${rows.map((s) => html`
     <li class="panel">
-      <p>${badge(s.status)} <span class="muted">${dateTime(s.createdAt)}</span></p>
+      <p>${badge(s.status)} <span class="muted">${dateTime(s.createdAt)} · 배송비 ${won(s.fee)} 결제${s.remote ? ' (제주·도서)' : ''}</span></p>
       <p><strong>${s.address.name}</strong> ${s.address.phone}</p>
       <p>(${s.address.postcode}) ${s.address.address1} ${s.address.address2}</p>
       ${s.address.memo ? html`<p class="muted">메모: ${s.address.memo}</p>` : ''}
       <ul>${s.items.map((i) => html`<li>${i.productName} ${i.number}번 ${i.cardName || '(카드 이름 없음)'}</li>`)}</ul>
-      ${s.status === 'shipped' ? html`<p>${s.carrier} ${s.tracking}</p>` : html`
+      ${s.status === 'shipped' ? html`<p>${s.carrier} ${s.tracking}</p>` : s.status === 'refunding' ? '' : html`
         <form class="form inline" data-uid="${s.uid}" data-id="${s.id}" novalidate>
           <label>택배사<input name="carrier" maxlength="30"></label><label>운송장 번호<input name="tracking" maxlength="40"></label>
           <button class="btn btn-primary">발송 처리</button><p class="error" role="alert"></p>
@@ -291,12 +292,19 @@ async function inquiries(root) {
   };
 }
 
+const BLANKS = {
+  company: '상호명', ceo: '대표자명', businessNumber: '사업자등록번호', mailOrderNumber: '통신판매업 신고번호', address: '사업장 주소',
+  phone: '고객센터 전화번호', email: '고객센터 이메일', hours: '상담 가능 시간', privacyOfficer: '개인정보 보호책임자',
+};
+
 function settings(root, status) {
+  const blanks = Object.entries(BLANKS).filter(([key]) => /^\[.*\]$/.test(site.business[key]));
   show(root, html`
     <div class="panel"><dl class="rows">
       <div><dt>모드</dt><dd>${status.mode === 'test' ? '테스트' : '운영'}</dd></div>
       <div><dt>데이터 저장소</dt><dd class="code">${status.storeName}</dd></div>
     </dl></div>
+    ${blanks.length ? html`<h2>채워야 할 사업자 정보</h2><p class="muted">public/data/site.js 의 business 에 적으면 푸터와 약관에 함께 반영돼요.</p><ul class="problems">${blanks.map(([, label]) => html`<li>${label}</li>`)}</ul>` : ''}
     ${status.problems.length
       ? html`<h2>확인할 설정</h2><ul class="problems">${status.problems.map((p) => html`<li>${p}</li>`)}</ul>`
       : html`<p>빠진 설정이 없어요.</p>`}`);

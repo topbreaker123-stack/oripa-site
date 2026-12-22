@@ -33,7 +33,7 @@ export default async function product(root, { params, query, navigate }) {
         <dl class="rows">
           <div><dt>남은 수량</dt><dd><span id="left">확인 중</span> / ${p.total}구</dd></div>
           <div><dt>보관함 보관</dt><dd>개봉일부터 ${site.storageMonths}개월</dd></div>
-          <div><dt>배송비</dt><dd>${fillable(site.policy.shippingFee)}</dd></div>
+          <div><dt>배송비</dt><dd>${site.policy.shippingFee}</dd></div>
         </dl>
         <div class="qty">
           <label for="qty">구매 수량</label>
@@ -48,9 +48,24 @@ export default async function product(root, { params, query, navigate }) {
         <button type="button" class="btn btn-primary btn-wide" id="buy" ${payable && p.status === 'open' ? '' : html`disabled`}>
           ${p.status !== 'open' ? '지금은 판매하지 않아요' : payable ? '구매하기' : '홈페이지 결제 준비 중'}
         </button>
+        <p class="fine">배송비는 개봉한 뒤 보관함에서 배송을 신청할 때 결제해요.</p>
         <p class="fine">만 ${site.adultAge}세 이상 성인인증을 마친 회원만 구매할 수 있어요. <a href="/refund">환불·취소 정책</a></p>
       </section>
     </div>
+
+    <section class="block" aria-labelledby="set-title">
+      <h2 class="sec" id="set-title">${starIcon}구성 안내</h2>
+      <dl class="sets">
+        <div><dt>힛 카드</dt><dd><strong>${p.hits.length}구</strong><span>아래 힛 카드 ${p.hits.length}장</span></dd></div>
+        ${p.rest ? html`<div><dt>나머지</dt><dd><strong>${p.total - p.hits.length}구</strong><span>${p.rest}</span></dd></div>` : ''}
+        ${p.lastOne ? html`<div class="last-one"><dt>라스트원</dt><dd><strong>${p.lastOne}</strong><span>마지막 구를 구매한 분께 드려요.</span></dd></div>` : ''}
+      </dl>
+    </section>
+
+    <section class="block" aria-labelledby="hits-title">
+      <h2 class="sec" id="hits-title">${starIcon}힛 카드 ${p.hits.length}장</h2>
+      <ol class="hits">${p.hits.map((name) => html`<li><span>${fillable(name)}</span></li>`)}</ol>
+    </section>
 
     <section class="block" aria-labelledby="numbers-title">
       <div class="block-head">
@@ -63,9 +78,15 @@ export default async function product(root, { params, query, navigate }) {
       ${numberGrid(p.total, `${p.name} 번호판. 방향키로 이동하고 스페이스로 선택하세요.`)}
     </section>
 
-    <section class="block" aria-labelledby="hits-title">
-      <h2 class="sec" id="hits-title">${starIcon}힛 카드 ${p.hits.length}장</h2>
-      <ol class="hits">${p.hits.map((name) => html`<li><span>${fillable(name)}</span></li>`)}</ol>
+    <section class="block" aria-labelledby="guide-title">
+      <h2 class="sec" id="guide-title">${starIcon}개봉과 배송 안내</h2>
+      <ul class="notes">
+        <li>구매한 번호는 유튜브 방송에서 개봉하고, 결과는 보관함에 들어와요.</li>
+        <li>개봉하기 전에는 취소할 수 있어요. 개봉하면 결과가 확정되어 단순 변심으로는 취소·환불할 수 없어요.</li>
+        <li>개봉한 카드는 ${site.storageMonths}개월 동안 보관해요. 배송비는 ${site.policy.shippingFee}이에요.</li>
+        <li>방송 중 사고가 생기면 사실 확인을 위해 CCTV 영상을 공개할 수 있어요.</li>
+      </ul>
+      <p class="fine"><a href="/terms">이용약관</a> <a href="/refund">환불·취소 정책</a></p>
     </section>`);
 
   const $ = (id) => root.querySelector(`#${id}`);

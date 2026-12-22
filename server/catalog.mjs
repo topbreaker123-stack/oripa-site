@@ -28,8 +28,8 @@ export async function findProduct(ctx, slug) {
 export async function publicProducts(ctx) {
   const data = (await sheetState(ctx))?.data;
   return products.map((p) => {
-    const { slug, name, summary, price, total, maxPerOrder, status, image, hits } = overlay(p, data);
-    return { slug, name, summary, price, total, maxPerOrder, status, image, hits: hits.map(String) };
+    const { slug, name, summary, price, total, maxPerOrder, status, image, hits, rest, lastOne } = overlay(p, data);
+    return { slug, name, summary, price, total, maxPerOrder, status, image, hits: hits.map(String), rest, lastOne };
   });
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "bbumcard-site",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "뿜카드 오리파 홈페이지 (정적 화면 + Netlify Functions + Netlify Blobs)",
@@ -8,6 +8,9 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:sample": "node scripts/dev.mjs --sample",
+    "make-secrets": "node scripts/make-secrets.mjs",
+    "check-env": "node scripts/check-env.mjs",
+    "check-deps": "npm audit --audit-level=low",
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {

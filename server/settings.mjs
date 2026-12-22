@@ -1,17 +1,19 @@
+import { PASSWORD_RULE, passwordProblem, sessionSecretProblem } from './secrets.mjs';
+
 // 환경변수를 읽어 어떤 기능을 켤지 정합니다. 키가 없거나 맞지 않으면 그 기능은 잠깁니다.
 export function readSettings(env = process.env, deployContext = 'production') {
   const mode = env.APP_MODE === 'test' ? 'test' : 'live';
   const test = mode === 'test';
   const problems = [];
 
-  // 비워 두면 첫 요청 때 무작위 값을 만들어 저장소에 보관합니다(server/auth.mjs 의 ensureSecret).
-  const secretOk = (env.SESSION_SECRET || '').length >= 32;
-  if (env.SESSION_SECRET && !secretOk) problems.push('SESSION_SECRET 이 32자보다 짧아 쓰지 않고, 자동으로 만든 값을 쓰고 있어요.');
-  const adminOk = (env.ADMIN_PASSWORD || '').length >= 12;
-  if (!adminOk) problems.push('ADMIN_PASSWORD 를 12자 이상으로 설정해야 관리자 화면을 쓸 수 있어요.');
+  const passwordIssue = passwordProblem(env.ADMIN_PASSWORD);
+  if (passwordIssue) problems.push(`ADMIN_PASSWORD: ${passwordIssue}. 관리자 로그인이 잠겨 있어요. (${PASSWORD_RULE})`);
+  const secretIssue = sessionSecretProblem(env.SESSION_SECRET, env.ADMIN_PASSWORD);
+  if (secretIssue) problems.push(`SESSION_SECRET: ${secretIssue}. 회원과 관리자 로그인이 모두 잠겨 있어요. (무작위 32자 이상)`);
 
+  const missing = (...names) => names.filter((name) => !env[name]).join(', ');
   const google = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
-  if (!google) problems.push('GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET 이 없어 구글 로그인이 꺼져 있어요.');
+  if (!google) problems.push(`구글 로그인이 꺼져 있어요. 빠진 값: ${missing('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET')}`);
 
   let adult = null;
   if (env.ADULT_PROVIDER === 'portone' && env.PORTONE_STORE_ID && env.PORTONE_CHANNEL_KEY && env.PORTONE_API_SECRET) {
@@ -19,7 +21,7 @@ export function readSettings(env = process.env, deployContext = 'production') {
   } else if (test && env.ADULT_PROVIDER !== 'portone') {
     adult = 'test';
   } else {
-    problems.push('성인인증 연동 값이 없어 구매가 잠겨 있어요. (ADULT_PROVIDER, PORTONE_*)');
+    problems.push(`성인인증이 꺼져 있어 구매가 잠겨 있어요. ADULT_PROVIDER 는 portone 이어야 해요. 빠진 값: ${missing('ADULT_PROVIDER', 'PORTONE_STORE_ID', 'PORTONE_CHANNEL_KEY', 'PORTONE_API_SECRET') || '없음'}`);
   }
 
   let payment = null;
@@ -32,8 +34,10 @@ export function readSettings(env = process.env, deployContext = 'production') {
   } else if (test && env.PAYMENT_PROVIDER !== 'toss') {
     payment = 'test';
   } else {
-    problems.push('결제 연동 값이 없어 홈페이지 구매가 잠겨 있어요. (PAYMENT_PROVIDER, TOSS_*)');
+    problems.push(`결제가 꺼져 있어 구매가 잠겨 있어요. PAYMENT_PROVIDER 는 toss 여야 해요. 빠진 값: ${missing('PAYMENT_PROVIDER', 'TOSS_CLIENT_KEY', 'TOSS_SECRET_KEY') || '없음'}`);
   }
+
+  if (google && !test && !env.SITE_URL) problems.push('SITE_URL 이 없어요. 구글 로그인이 돌아올 주소를 https:// 로 시작하게 적어 주세요.');
 
   let sheet = null;
   const sheetUrl = (env.SHEET_SCRIPT_URL || '').trim();
@@ -51,8 +55,8 @@ export function readSettings(env = process.env, deployContext = 'production') {
     mode,
     storeName,
     problems,
-    secret: secretOk ? env.SESSION_SECRET : null,
-    adminPassword: adminOk ? env.ADMIN_PASSWORD : null,
+    secret: !secretIssue ? env.SESSION_SECRET : null,
+    adminPassword: !passwordIssue ? env.ADMIN_PASSWORD : null,
     siteUrl: env.SITE_URL ? env.SITE_URL.replace(/\/+$/, '') : '',
     google: google ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } : null,
     sheet,

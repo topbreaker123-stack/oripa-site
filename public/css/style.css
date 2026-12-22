@@ -59,7 +59,7 @@ h1 + .muted { margin-top: 8px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .skip { position: absolute; left: 16px; top: -60px; padding: 10px 16px; background: var(--ink); color: #fff; z-index: 20; }
 .skip:focus { top: 8px; }
-.todo { color: var(--muted); }
+.todo { padding: 0 4px; border-radius: 4px; background: #fdf0b8; color: #5a4500; }
 
 /* 머리말, 꼬리말 */
 .header { border-bottom: 1px solid var(--brand-line); }
@@ -233,6 +233,15 @@ fieldset.panel legend + * { clear: both; }
 .stepper input { width: 52px; border: 0; border-inline: 1px solid var(--line); text-align: center; appearance: textfield; -moz-appearance: textfield; font-variant-numeric: tabular-nums; }
 .stepper input::-webkit-inner-spin-button { appearance: none; }
 .picked { padding: 10px 14px; border-radius: var(--radius); background: var(--brand-soft); color: var(--brand-deep); font-size: 15px; }
+.sets { display: grid; grid-template-columns: 1fr 1.4fr 2fr; gap: 14px; margin-top: 20px; }
+.sets > div { padding: 18px 20px; border: 1px solid var(--brand-line); border-radius: 16px; background: var(--brand-soft); }
+.sets dt { font-size: 14px; font-weight: 700; color: var(--brand); }
+.sets dd { margin-top: 6px; display: grid; gap: 2px; }
+.sets strong { font-size: 20px; line-height: 1.4; }
+.sets .last-one { border: 2px solid transparent; background: linear-gradient(#fff, #fff) padding-box, var(--foil) border-box; box-shadow: var(--shadow); }
+.notes { list-style: disc; padding-left: 20px; margin-top: 16px; display: grid; gap: 6px; }
+.notes + .fine { margin-top: 12px; }
+.line { display: block; }
 .hits { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-top: 20px; counter-reset: hit; }
 .hits li {
   display: flex; flex-direction: column; justify-content: space-between; gap: 20px; min-height: 148px; padding: 16px;
@@ -300,6 +309,7 @@ button.cell.is-available.is-picked { background: var(--brand); border-color: var
   .header nav { order: 3; flex: 1 0 100%; margin-inline: -12px; overflow-x: auto; }
   .detail, .checkout, .admin-numbers { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .hits { grid-template-columns: 1fr 1fr; }
+  .sets { grid-template-columns: 1fr; }
   .hero { padding: 32px; gap: 12px; }
   .hero h1 { font-size: 38px; }
   .how { grid-template-columns: 1fr; gap: 20px; }

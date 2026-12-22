@@ -1,16 +1,22 @@
 // 내 컴퓨터에서 실행하는 서버: npm run dev → http://localhost:8888
 // 데이터는 .data 폴더에 저장됩니다. 처음부터 다시 하려면 그 폴더를 지우세요.
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startLocalBlobs } from './local-blobs.mjs';
+import { makePassword, makeSecret } from './make-secrets.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-if (existsSync(join(root, '.env'))) process.loadEnvFile(join(root, '.env'));
+const envFile = join(root, '.env');
+if (!existsSync(envFile)) {
+  const sample = await readFile(join(root, '.env.example'), 'utf8');
+  await writeFile(envFile, sample.replace(/^ADMIN_PASSWORD=$/m, `ADMIN_PASSWORD=${makePassword()}`).replace(/^SESSION_SECRET=$/m, `SESSION_SECRET=${makeSecret()}`), { mode: 0o600 });
+  console.log('.env 파일을 만들었어요. 관리자 비밀번호는 이 파일의 ADMIN_PASSWORD 에서 확인하세요.');
+}
+process.loadEnvFile(envFile);
 process.env.APP_MODE ||= 'test';
-process.env.ADMIN_PASSWORD ||= 'local-admin-password';
 await startLocalBlobs(join(root, '.data'));
 
 const { default: handle } = await import('../netlify/functions/api.mjs');

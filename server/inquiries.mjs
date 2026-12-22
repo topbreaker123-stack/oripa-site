@@ -15,6 +15,7 @@ function imageType(buf) {
   if (buf.subarray(0, 4).toString() === 'RIFF' && buf.subarray(8, 12).toString() === 'WEBP') return 'image/webp';
   return null;
 }
+const EXTENSIONS = { 'image/jpeg': /\.jpe?g$/i, 'image/png': /\.png$/i, 'image/webp': /\.webp$/i };
 
 export async function createInquiry(ctx, user, body) {
   if (!CATEGORIES.includes(body.category)) throw new HttpError(400, 'INVALID', '분류를 선택해 주세요.');
@@ -23,10 +24,12 @@ export async function createInquiry(ctx, user, body) {
   const files = Array.isArray(body.files) ? body.files : [];
   if (files.length > MAX_FILES) throw new HttpError(400, 'INVALID', `이미지는 ${MAX_FILES}장까지 첨부할 수 있어요.`);
   const checked = files.map((f) => {
-    const buf = Buffer.from(String(f?.data || ''), 'base64');
+    const data = typeof f?.data === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(f.data) ? f.data : '';
+    const buf = Buffer.from(data, 'base64');
     const type = imageType(buf);
-    if (!type || buf.length > MAX_FILE_BYTES) throw new HttpError(400, 'INVALID', '첨부는 1.5MB 이하의 JPG, PNG, WEBP 이미지만 가능해요.');
-    return { id: randomUUID(), name: text(f.name, '파일 이름', { max: 120 }), type, data: buf.toString('base64') };
+    const name = text(f?.name, '파일 이름', { max: 120 }).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069/\\]/g, '_');
+    if (!type || !EXTENSIONS[type].test(name) || buf.length > MAX_FILE_BYTES) throw new HttpError(400, 'INVALID', '첨부는 1.5MB 이하의 JPG, PNG, WEBP 이미지만 가능해요.');
+    return { id: randomUUID(), name, type, data: buf.toString('base64') };
   });
   await limit(ctx.store, 'inquiry', user.uid, 10, 60 * 24, '하루에 10건까지 문의할 수 있어요.');
   for (const f of checked) await ctx.store.create(`files/${user.uid}/${f.id}`, f);
@@ -55,7 +58,8 @@ export async function getFile(ctx, uid, id) {
   const file = /^u[0-9a-f]{24}$/.test(uid) && ID.test(id) ? await ctx.store.get(`files/${uid}/${id}`) : null;
   if (!file) throw new HttpError(404, 'NO_FILE', '파일을 찾을 수 없어요.');
   return new Response(Buffer.from(file.data, 'base64'), {
-    headers: { 'Content-Type': file.type, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" },
+    // 실행되지 않는 이미지로만 보냅니다. 나머지 보안 헤더는 harden 이 붙입니다.
+    headers: { 'Content-Type': EXTENSIONS[file.type] ? file.type : 'application/octet-stream', 'Cache-Control': 'private, no-store' },
   });
 }
 

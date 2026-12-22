@@ -4,21 +4,24 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startLocalBlobs } from '../scripts/local-blobs.mjs';
 
+// 테스트에서만 쓰는 가짜 값입니다.
+export const FAKE = { SESSION_SECRET: 'FAKE-session-value-for-tests-only-not-real', ADMIN_PASSWORD: 'FAKE.only-For+Tests=92' };
+
 export async function startApp(env = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'bbum-'));
   const stop = await startLocalBlobs(dir);
   for (const k of Object.keys(process.env)) if (/^(APP_MODE|SESSION_|ADMIN_|SITE_URL|GOOGLE_|ADULT_|PORTONE_|PAYMENT_|TOSS_|SHEET_)/.test(k)) delete process.env[k];
-  Object.assign(process.env, { APP_MODE: 'test', SESSION_SECRET: 's'.repeat(40), ADMIN_PASSWORD: 'admin-password-1' }, env);
+  Object.assign(process.env, { APP_MODE: 'test', ...FAKE }, env);
   const { default: handle } = await import('../netlify/functions/api.mjs');
 
-  function client() {
+  function client(ip = '127.0.0.1') {
     const jar = new Map();
     return async (method, path, body, headers = {}) => {
       const res = await handle(new Request(`https://shop.test${path}`, {
         method,
         headers: { origin: 'https://shop.test', 'content-type': 'application/json', cookie: [...jar].map((c) => c.join('=')).join('; '), ...headers },
         body: method === 'GET' ? undefined : JSON.stringify(body || {}),
-      }), { ip: '127.0.0.1', deploy: { context: 'production' } });
+      }), { ip, deploy: { context: 'production' } });
       for (const c of res.headers.getSetCookie()) {
         const [pair] = c.split(';');
         jar.set(pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1));
@@ -37,7 +40,7 @@ export async function startApp(env = {}) {
   }
   async function admin() {
     const call = client();
-    await call('POST', '/api/admin/login', { password: 'admin-password-1' });
+    await call('POST', '/api/admin/login', { password: FAKE.ADMIN_PASSWORD });
     return call;
   }
   return { client, buyer, admin, stop: async () => { await stop(); await rm(dir, { recursive: true, force: true }); } };

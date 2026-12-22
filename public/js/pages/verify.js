@@ -16,7 +16,7 @@ const REASONS = {
 };
 
 export default async function verify(root, { query, navigate }) {
-  const next = query.get('next')?.startsWith('/') ? query.get('next') : '/';
+  const next = /^\/(?![/\\])/.test(query.get('next') || '') ? query.get('next') : '/';
   // 휴대폰에서는 인증을 마치면 이 주소로 돌아오면서 인증 번호가 붙습니다.
   const returned = query.get('identityVerificationId');
   if (returned) {
@@ -58,7 +58,7 @@ export default async function verify(root, { query, navigate }) {
       <p>본인 명의 휴대폰으로 만 ${site.adultAge}세 이상인지 확인해요. 인증 전에는 구매할 수 없어요. 생년월일은 확인에만 쓰고 저장하지 않아요.</p>
       ${session.features.testLogin && session.features.adult ? html`
         <fieldset id="outcomes"><legend>테스트 결과 고르기</legend>
-          ${[['adult', '성인 확인 성공'], ['minor', '미성년자'], ['failed', '본인확인 실패'], ['cancelled', '인증창 닫기']].map(([v, l], i) => html`
+          ${[['adult', '성인 확인 성공'], ['minor', '나이 기준 미달'], ['failed', '본인확인 실패'], ['cancelled', '인증창 닫기']].map(([v, l], i) => html`
             <label class="check"><input type="radio" name="outcome" value="${v}" ${i ? '' : html`checked`}><span>${l}</span></label>`)}
         </fieldset>` : ''}
       <p class="error" role="alert"></p>

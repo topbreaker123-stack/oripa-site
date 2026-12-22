@@ -13,7 +13,7 @@ const ERRORS = {
 };
 
 export default function login(root, { query, navigate }) {
-  const next = query.get('next')?.startsWith('/') ? query.get('next') : '/';
+  const next = /^\/(?![/\\])/.test(query.get('next') || '') ? query.get('next') : '/';
   if (session.user) return void navigate(next, { replace: true });
   const { google, testLogin } = session.features;
   show(root, html`

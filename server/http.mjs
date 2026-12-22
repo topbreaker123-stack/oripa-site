@@ -22,9 +22,6 @@ export function redirect(location, cookies = []) {
 }
 
 export async function readJson(req, maxBytes = 64 * 1024) {
-  if (!(req.headers.get('content-type') || '').startsWith('application/json')) {
-    throw new HttpError(415, 'BAD_CONTENT_TYPE', '요청 형식이 올바르지 않아요.');
-  }
   if (Number(req.headers.get('content-length') || 0) > maxBytes) {
     throw new HttpError(413, 'TOO_LARGE', '보내는 내용이 너무 커요.');
   }
@@ -49,6 +46,23 @@ export function assertSameOrigin(req, siteUrl) {
   if (!origin || !allowed.includes(origin)) {
     throw new HttpError(403, 'BAD_ORIGIN', '허용되지 않은 요청이에요.');
   }
+  // 일반 폼으로는 보낼 수 없는 형식만 받아, 다른 사이트의 폼이 흉내 낼 수 없게 합니다.
+  if (!(req.headers.get('content-type') || '').startsWith('application/json')) {
+    throw new HttpError(415, 'BAD_CONTENT_TYPE', '요청 형식이 올바르지 않아요.');
+  }
+}
+
+// 모든 API 응답에 붙이는 보안 헤더. 화면 파일의 헤더는 netlify.toml 에 있습니다.
+const API_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; sandbox",
+};
+export function harden(response) {
+  for (const [name, value] of Object.entries(API_HEADERS)) response.headers.set(name, value);
+  return response;
 }
 
 export function parseCookies(req) {
@@ -60,8 +74,8 @@ export function parseCookies(req) {
   return out;
 }
 
-export function cookie(name, value, { maxAge, secure }) {
-  return `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
+export function cookie(name, value, { maxAge, secure, sameSite = 'Lax' }) {
+  return `${name}=${value}; Path=/; HttpOnly; SameSite=${sameSite}; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
 }
 
 export function text(value, label, { min = 1, max = 200, pattern, optional = false } = {}) {

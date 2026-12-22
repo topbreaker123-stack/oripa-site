@@ -2,6 +2,7 @@
 // 읽은 값에는 카드 금액이 들어 있습니다. 공개 주소에는 server/catalog.mjs 가 고른 항목만 내보냅니다.
 import products from '../public/data/products.js';
 import { boardKey, stateOf } from './board.mjs';
+import { logError } from './log.mjs';
 
 const KEY = 'sheet/state';
 const FRESH_MS = 60_000; // 이 시간이 지나면 다시 읽습니다.
@@ -114,7 +115,7 @@ export async function syncSheet(ctx) {
     if (data.total < last) fail(`이미 판매되거나 개봉된 ${last}번이 있어 전체 구 수를 ${data.total}구로 줄일 수 없어요.`);
   } catch (error) {
     data = null;
-    if (!(error instanceof SheetError)) console.error('sheet sync', error);
+    if (!(error instanceof SheetError)) logError('sheet sync', error);
     message = error instanceof SheetError ? error.message : '시트를 읽는 중 문제가 생겼어요.';
   }
   const at = new Date().toISOString();
@@ -142,7 +143,7 @@ export async function sheetState(ctx) {
   if (!mine) return ctx.store.get(KEY);
   const job = syncSheet(ctx);
   if (doc?.data && ctx.waitUntil) {
-    ctx.waitUntil(job.catch((error) => console.error('sheet sync', error)));
+    ctx.waitUntil(job.catch((error) => logError('sheet sync', error)));
     return doc;
   }
   return job;

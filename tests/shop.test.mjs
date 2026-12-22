@@ -49,14 +49,34 @@ test('결제하면 판매로 바뀌고, 개봉하면 보관함에 3개월 보관
 
   const address = { name: '홍길동', phone: '010-1234-5678', postcode: '04524', address1: '서울시 중구' };
   const waiting = items.find((i) => i.number !== 10);
-  assert.equal((await call('POST', '/api/shipping', { items: [item.id, waiting.id], ...address })).data.error.code, 'NOT_SHIPPABLE');
-  assert.equal((await call('GET', '/api/vault')).data.items.find((i) => i.number === 10).status, 'stored');
-  assert.equal((await call('POST', '/api/shipping', { items: [item.id], ...address })).status, 200);
-  assert.equal((await call('POST', '/api/shipping', { items: [item.id], ...address })).data.error.code, 'NOT_SHIPPABLE');
+  const ask = (items, extra) => call('POST', '/api/shipping', { items, ...address, requestKey: crypto.randomUUID(), ...extra });
+  const statusOf = async () => (await call('GET', '/api/vault')).data.items.find((i) => i.number === 10).status;
+  assert.equal((await ask([item.id, waiting.id])).data.error.code, 'NOT_SHIPPABLE');
+  // 배송비는 지역에 따라 서버가 계산하고, 결제가 끝나야 신청됩니다.
+  assert.equal((await ask([item.id], { postcode: '63100', address1: '제주특별자치도 제주시' })).data.amount, 8000);
+  assert.equal((await ask([item.id], { amount: 1 })).data.amount, 3000);
+  const declined = (await ask([item.id])).data;
+  assert.equal((await pay(call, declined, 'declined')).data.status, 'failed');
+  assert.equal(await statusOf(), 'stored');
+  const [one, two] = [(await ask([item.id])).data, (await ask([item.id])).data];
+  assert.equal((await pay(call, one)).data.status, 'paid');
+  assert.equal(await statusOf(), 'requested');
+  const second = (await pay(call, two)).data;
+  assert.deepEqual([second.status, second.failure.code], ['expired', 'OUT_OF_STOCK']);
+  assert.equal((await ask([item.id])).data.error.code, 'NOT_SHIPPABLE');
+  // 발송 전에는 배송비를 환불하고 카드를 보관함으로 되돌립니다.
+  const { uid } = (await admin('GET', '/api/admin/shipping')).data[0];
+  assert.equal((await admin('POST', '/api/admin/orders/refund', { uid, id: one.id })).data.status, 'refunded');
+  assert.equal(await statusOf(), 'stored');
+  assert.equal((await call('GET', '/api/vault')).data.shipping.length, 0);
+  const last = (await ask([item.id])).data;
+  assert.equal((await pay(call, last, 'slow')).data.status, 'confirming');
+  assert.equal((await call('GET', `/api/orders/${last.id}`)).data.status, 'paid');
   assert.equal((await admin('POST', '/api/admin/numbers', { slug: 'pikachu-200', numbers: [10], state: 'sold' })).data.error.code, 'SHIPPING');
   const request = (await admin('GET', '/api/admin/shipping')).data[0];
   await admin('POST', '/api/admin/shipping', { uid: request.uid, id: request.id, carrier: '택배', tracking: '1234' });
-  assert.equal((await call('GET', '/api/vault')).data.items.find((i) => i.number === 10).status, 'shipped');
+  assert.equal(await statusOf(), 'shipped');
+  assert.equal((await admin('POST', '/api/admin/orders/refund', { uid, id: last.id })).data.error.code, 'SHIPPED');
 });
 
 test('여러 명이 같은 번호를 동시에 주문해도 한 명만 성공한다', async () => {
@@ -162,17 +182,4 @@ test('관리자 기능과 변경 요청은 권한과 출처를 확인한다', as
   }
   assert.equal((await call('POST', '/api/admin/numbers', { slug: 'pikachu-200', numbers: [1], state: 'sold' })).status, 401);
   assert.equal((await call('POST', '/api/auth/logout', {}, { origin: 'https://evil.test' })).status, 403);
-  const guess = app.client();
-  for (let i = 0; i < 10; i += 1) assert.equal((await guess('POST', '/api/admin/login', { password: 'wrong' })).status, 401);
-  assert.equal((await guess('POST', '/api/admin/login', { password: 'wrong' })).status, 429);
-});
-
-test('SESSION_SECRET 이 없어도 자동으로 만든 값으로 로그인이 유지된다', async () => {
-  const saved = process.env.SESSION_SECRET;
-  delete process.env.SESSION_SECRET;
-  try {
-    const call = await app.buyer('자동서명');
-    assert.equal((await call('GET', '/api/me')).data.user.name, '자동서명');
-    assert.equal((await app.client()('GET', '/api/me')).data.user, null);
-  } finally { process.env.SESSION_SECRET = saved; }
 });

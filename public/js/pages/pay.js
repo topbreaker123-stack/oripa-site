@@ -1,7 +1,7 @@
 // 결제 진행: 테스트 결제창, 결제창에서 돌아온 성공·실패 처리
 import { get, post } from '../lib/api.js';
 import { html, show } from '../lib/html.js';
-import { busy, won } from '../lib/ui.js';
+import { backLink, busy, won } from '../lib/ui.js';
 
 export const title = '결제';
 export const needsLogin = true;
@@ -74,16 +74,17 @@ async function failed(root, { params, query, navigate }) {
   const order = await get(`/api/orders/${params.id}`);
   if (['paid', 'confirming'].includes(order.status)) return void navigate(`/orders/${order.id}`, { replace: true });
   const open = order.status === 'pending';
-  const again = `/products/${order.slug}?qty=${order.qty}&numbers=${order.numbers.join(',')}`;
+  const again = backLink(order);
+  const shipping = order.kind === 'shipping';
   show(root, html`
     <div class="narrow">
       <h1 tabindex="-1">결제가 완료되지 않았어요</h1>
       <p class="alert" role="alert">${CODES[query.get('code')] || '결제를 진행하지 못했어요. 다른 결제 수단으로 다시 시도해 주세요.'} 돈은 빠져나가지 않았어요.</p>
-      <p>${open ? '고른 번호는 아직 잡아 두고 있어요. 바로 다시 결제할 수 있어요.' : '번호를 잡아 둔 시간이 지났어요. 번호를 다시 골라 주세요.'}</p>
+      <p>${shipping ? (open ? '바로 다시 결제할 수 있어요.' : '결제 시간이 지났어요. 보관함에서 다시 신청해 주세요.') : open ? '고른 번호는 아직 잡아 두고 있어요. 바로 다시 결제할 수 있어요.' : '번호를 잡아 둔 시간이 지났어요. 번호를 다시 골라 주세요.'}</p>
       <p class="actions">
         ${open
           ? html`<a class="btn btn-primary" href="/checkout/${order.id}">다시 결제하기</a><button type="button" class="btn" id="cancel">주문 취소</button>`
-          : html`<a class="btn btn-primary" href="${again}">번호 다시 고르기</a>`}
+          : html`<a class="btn btn-primary" href="${again}">${shipping ? '보관함으로' : '번호 다시 고르기'}</a>`}
       </p>
     </div>`);
   root.querySelector('#cancel')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {

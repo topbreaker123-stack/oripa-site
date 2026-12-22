@@ -2,6 +2,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import site from '../public/data/site.js';
 import { HttpError, cookie, parseCookies, redirect, safeNext } from './http.mjs';
+import { logError } from './log.mjs';
 
 const DAY = 86400;
 const b64 = (v) => Buffer.from(v).toString('base64url');
@@ -30,19 +31,16 @@ function unseal(settings, purpose, token) {
   }
 }
 
-// SESSION_SECRET 환경변수가 없으면 한 번만 만들어 저장해 두고 계속 씁니다.
-export async function ensureSecret(settings, store) {
-  if (settings.secret) return;
-  await store.create('secrets/session', { value: randomBytes(32).toString('hex') });
-  settings.secret = (await store.get('secrets/session')).value;
-}
-
-const isSecure = (req) => new URL(req.url).protocol === 'https:';
+// 내 컴퓨터(localhost)가 아니면 언제나 Secure 쿠키만 씁니다.
+const isSecure = (req) => !['localhost', '127.0.0.1'].includes(new URL(req.url).hostname);
 const cookieName = (req, name) => (isSecure(req) ? `__Host-${name}` : name);
 
-function setCookie(ctx, name, value, maxAge) {
-  return cookie(cookieName(ctx.req, name), value, { maxAge, secure: isSecure(ctx.req) });
+function setCookie(ctx, name, value, maxAge, sameSite) {
+  return cookie(cookieName(ctx.req, name), value, { maxAge, secure: isSecure(ctx.req), sameSite });
 }
+
+// 접속 주소는 그대로 저장하지 않고 변환한 값만 씁니다.
+export const ipKey = (ctx) => createHmac('sha256', ctx.settings.secret || 'no-secret').update(ctx.ip || 'unknown').digest('hex').slice(0, 24);
 
 const readCookie = (ctx, name) => parseCookies(ctx.req)[cookieName(ctx.req, name)];
 
@@ -79,7 +77,7 @@ export async function signIn(ctx, { kind, id, name, email }) {
     email,
     lastLoginAt: now,
   }));
-  return setCookie(ctx, 'bb_session', seal(ctx.settings, 'session', { uid }, 14 * DAY), 14 * DAY);
+  return setCookie(ctx, 'bb_session', seal(ctx.settings, 'session', { uid }, 7 * DAY), 7 * DAY);
 }
 
 export const signOutCookie = (ctx) => setCookie(ctx, 'bb_session', '', 0);
@@ -140,7 +138,7 @@ export async function googleCallback(ctx) {
     // 토큰을 구글 서버에서 HTTPS 로 직접 받았으므로 내용(발급자, 대상, 만료, nonce)을 확인합니다.
     claims = JSON.parse(Buffer.from(idToken.split('.')[1], 'base64url').toString());
   } catch (error) {
-    console.error('google login failed', error.message);
+    logError('google login', error);
     return fail('failed');
   }
   const valid =
@@ -161,23 +159,56 @@ export async function googleCallback(ctx) {
 }
 
 // ── 관리자 ───────────────────────────────────────────
-// 비밀번호를 바꾸면 기존 관리자 로그인이 모두 풀립니다.
-const passwordMark = (settings) => sha(`mark:${settings.adminPassword}`).toString('hex').slice(0, 16);
+const ADMIN_HOURS = 4;
+const TRIES = 5; // 같은 접속 주소에서 이만큼 틀리면 잠급니다.
+const LOCK_MINUTES = 15; // 다시 틀려 잠길 때마다 두 배로 늘어나고, 최대 하루입니다.
+const FAIL_DELAY_MS = 700;
 
-export function adminSignIn(ctx, password) {
-  if (!ctx.settings.adminPassword) throw new HttpError(503, 'NOT_CONFIGURED', 'ADMIN_PASSWORD 환경변수를 먼저 설정해 주세요.');
-  if (!sameText(String(password || ''), ctx.settings.adminPassword)) {
+// 비밀번호를 바꾸면 기존 관리자 로그인이 모두 풀립니다.
+const passwordMark = (settings) => createHmac('sha256', settings.secret).update(`mark:${settings.adminPassword}`).digest('hex').slice(0, 16);
+const adminKey = (sid) => `admin-sessions/${sid}`;
+
+export async function adminSignIn(ctx, password) {
+  if (!ctx.settings.adminPassword || !ctx.settings.secret) {
+    throw new HttpError(503, 'NOT_CONFIGURED', '관리자 로그인이 잠겨 있어요. Netlify 환경변수의 ADMIN_PASSWORD 와 SESSION_SECRET 이 없거나 규칙에 맞지 않아요. README 4번을 확인해 주세요.');
+  }
+  // 비밀번호를 확인하기 전에 시도 횟수를 먼저 올려, 동시에 여러 번 보내도 횟수를 넘길 수 없습니다.
+  const key = `limits/admin/${ipKey(ctx)}`;
+  await ctx.store.mutate(key, (doc) => {
+    const now = Date.now();
+    if (doc?.until > now) {
+      const minutes = Math.ceil((doc.until - now) / 60_000);
+      throw new HttpError(429, 'LOCKED', `비밀번호를 여러 번 틀려 잠겼어요. ${minutes}분 뒤에 다시 해 주세요.`);
+    }
+    const old = !doc || now - doc.last > DAY * 1000;
+    const tries = (old ? 0 : doc.tries) + 1;
+    const locks = old ? 0 : doc.locks;
+    if (tries < TRIES) return { tries, locks, last: now };
+    return { tries: 0, locks: locks + 1, last: now, until: now + Math.min(LOCK_MINUTES * 2 ** locks, 1440) * 60_000 };
+  });
+  if (typeof password !== 'string' || !sameText(password, ctx.settings.adminPassword)) {
+    await new Promise((r) => setTimeout(r, FAIL_DELAY_MS));
     throw new HttpError(401, 'WRONG_PASSWORD', '비밀번호가 맞지 않아요.');
   }
-  const maxAge = DAY / 2;
-  return setCookie(ctx, 'bb_admin', seal(ctx.settings, 'admin', { mark: passwordMark(ctx.settings) }, maxAge), maxAge);
+  await ctx.store.remove(key);
+  const sid = randomBytes(24).toString('hex');
+  const maxAge = ADMIN_HOURS * 3600;
+  await ctx.store.create(adminKey(sid), { exp: Date.now() + maxAge * 1000 });
+  return setCookie(ctx, 'bb_admin', seal(ctx.settings, 'admin', { sid, mark: passwordMark(ctx.settings) }, maxAge), maxAge, 'Strict');
 }
 
-export const adminSignOutCookie = (ctx) => setCookie(ctx, 'bb_admin', '', 0);
+const adminSession = (ctx) => unseal(ctx.settings, 'admin', readCookie(ctx, 'bb_admin'));
 
-export function requireAdmin(ctx) {
-  const session = unseal(ctx.settings, 'admin', readCookie(ctx, 'bb_admin'));
-  if (!session || !ctx.settings.adminPassword || session.mark !== passwordMark(ctx.settings)) {
-    throw new HttpError(401, 'ADMIN_REQUIRED', '관리자 로그인이 필요해요.');
-  }
+// 로그아웃하면 서버의 기록도 지워, 쿠키가 복사됐더라도 다시 쓸 수 없습니다.
+export async function adminSignOut(ctx) {
+  const session = adminSession(ctx);
+  if (session) await ctx.store.remove(adminKey(session.sid));
+  return setCookie(ctx, 'bb_admin', '', 0, 'Strict');
+}
+
+export async function requireAdmin(ctx) {
+  const session = adminSession(ctx);
+  const valid = session && ctx.settings.adminPassword && sameText(session.mark, passwordMark(ctx.settings))
+    && (await ctx.store.get(adminKey(session.sid)))?.exp > Date.now();
+  if (!valid) throw new HttpError(401, 'ADMIN_REQUIRED', '관리자 로그인이 필요해요.');
 }

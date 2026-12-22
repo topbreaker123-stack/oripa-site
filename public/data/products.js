@@ -14,5 +14,7 @@ export default [
     status: 'open', // open: 판매 중, scheduled: 판매 예정, closed: 판매 종료
     image: '', // 비우면 직접 그린 카드 그림이 나옵니다. 사진을 쓰려면 예: '/images/pikachu.jpg' (public/images 폴더에 파일을 넣으세요)
     hits: hits['pikachu-200'],
+    rest: '스톰에메랄다 1팩(일본판)', // 힛 카드를 뺀 나머지 구에 들어가는 상품
+    lastOne: '메가리자몽 UPC + PSA10 100덱 연번 세트', // 마지막 구를 구매한 분께 드리는 상품. 없으면 ''
   },
 ];

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { test } from 'node:test';
 import products from '../public/data/products.js';
+import { shippingFee } from '../public/data/shipping.js';
 import * as portone from '../server/adapters/adult/portone.mjs';
 import * as toss from '../server/adapters/payment/toss.mjs';
 import { safeNext } from '../server/http.mjs';
@@ -21,6 +22,27 @@ test('화면 코드와 데이터에 확률·시세 문구가 없다', async () =
     const code = (await readFile(`public/${f}`, 'utf8')).replace(/\/\/ .*$/gm, '');
     assert.doesNotMatch(code, /확률|당첨률|시세|감정가/, f);
   }
+});
+
+test('배송비: 기본 3,000원, 제주·도서 지역은 5,000원 추가', () => {
+  const fee = (...a) => shippingFee(...a).amount;
+  assert.deepEqual([fee('04524'), fee('63000'), fee('63644'), fee('63645'), fee('40200'), fee('59790'), fee('59791')], [3000, 8000, 8000, 3000, 8000, 8000, 3000]);
+  assert.equal(fee('04524', '제주특별자치도 제주시'), 8000);
+  assert.equal(fee('', ''), 3000);
+});
+
+test('약관에 배송비와 CCTV 안내가 있고, 넣지 않기로 한 문구와 초안 표시가 없다', async () => {
+  const banned = new RegExp(['위', '탁|미성', '년'].join(''));
+  for (const name of ['terms', 'privacy', 'refund']) {
+    const { default: doc } = await import(`../public/data/policies/${name}.js`);
+    const text = JSON.stringify(doc.sections);
+    assert.equal(doc.draft, '');
+    assert.match(text, /CCTV 영상을 공개할 수 있습니다/);
+    assert.doesNotMatch(text, /\[[^\]"]*입력\]/);
+    if (name !== 'privacy') assert.match(text, /policy\.shippingFee/);
+  }
+  const files = (await readdir('.', { recursive: true })).filter((f) => /^(public|server|netlify|sample-data|scripts|tests|google-sheet)\/.*\.(js|mjs|html|css|gs)$|^README\.md$/.test(f));
+  for (const f of files) assert.doesNotMatch(await readFile(f, 'utf8'), banned, f);
 });
 
 test('보관 기간은 한국 날짜 기준 3개월이다', () => {

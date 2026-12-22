@@ -1,4 +1,4 @@
-// 주문과 결제
+// 주문과 결제. 종류(kind)가 shipping 이면 보관함 카드의 배송비 주문이고, 없으면 오리파 주문입니다.
 // 상태: pending 주문 확인 중 → confirming 승인 확인 중 → paid 결제 완료 → refunding → refunded
 //       그 외 종료: failed 승인 거절, cancelled 직접 취소, expired 시간 초과·재고 없음(결제 안 됨)
 import { createHash } from 'node:crypto';
@@ -7,7 +7,9 @@ import { RESERVE_MINUTES, changeBoard, loadBoard, lockForPayment, markSold, rele
 import { findProduct } from './catalog.mjs';
 import { HttpError, integer, text } from './http.mjs';
 import { limit } from './store.mjs';
-import { removeVaultItem, syncVaultItem } from './vault.mjs';
+import {
+  claimItems, closeShipping, holdShipping, openShipping, quoteShipping, releaseItems, removeVaultItem, resumeShipping, syncVaultItem,
+} from './vault.mjs';
 
 const METHODS = ['CARD', 'TRANSFER', 'MOBILE_PHONE'];
 const orderKey = (uid, id) => `orders/${uid}/${id}`;
@@ -22,10 +24,33 @@ export async function loadOrder(store, uid, id) {
 export function viewOrder(order) {
   const overdue = order.status === 'pending' && Date.parse(order.expiresAt) <= Date.now();
   const { id, slug, productName, unitPrice, qty, numbers, amount, method, createdAt, expiresAt, paidAt, failure } = order;
+  const { kind = 'product', address, items, remote } = order;
   return {
-    id, slug, productName, unitPrice, qty, numbers, amount, method, createdAt, expiresAt, paidAt, failure,
+    ...(kind === 'shipping' ? { address, items, remote } : {}),
+    id, kind, slug, productName, unitPrice, qty, numbers, amount, method, createdAt, expiresAt, paidAt, failure,
     status: overdue ? 'expired' : order.status,
   };
+}
+
+// 같은 요청 번호면 주문번호도 같아서, 버튼을 여러 번 눌러도 주문은 하나만 생깁니다.
+const orderId = (uid, requestKey) => `bb${createHash('sha256').update(`${uid}:${requestKey}`).digest('hex').slice(0, 24)}`;
+const expiry = () => new Date(Date.now() + RESERVE_MINUTES * 60_000).toISOString();
+const readKey = (body) => text(body.requestKey, '요청 번호', { min: 16, max: 80, pattern: /^[\w-]+$/ });
+
+// 배송 신청: 배송비 주문을 만들고, 결제가 끝나면 배송 신청이 접수됩니다.
+export async function createShippingOrder(ctx, user, body) {
+  if (!ctx.settings.payment) throw new HttpError(503, 'PAYMENT_OFF', '배송비 결제를 준비하고 있어요. 1:1 문의로 배송을 신청해 주세요.');
+  const id = orderId(user.uid, `shipping:${readKey(body)}`);
+  const existing = await ctx.store.get(orderKey(user.uid, id));
+  if (existing) return viewOrder(existing);
+  await limit(ctx.store, 'order', user.uid, 30, 10, '주문을 너무 자주 시도했어요. 잠시 후 다시 해 주세요.');
+  const quote = await quoteShipping(ctx, user, body);
+  const order = {
+    ...quote, id, uid: user.uid, kind: 'shipping', productName: '카드 배송비', unitPrice: quote.amount, qty: 1,
+    numbers: quote.items.map((i) => i.number), status: 'pending', attempt: 0, createdAt: now(), expiresAt: expiry(),
+  };
+  if (await ctx.store.create(orderKey(user.uid, id), order)) return viewOrder(order);
+  return viewOrder(await loadOrder(ctx.store, user.uid, id));
 }
 
 export async function createOrder(ctx, user, body) {
@@ -38,10 +63,9 @@ export async function createOrder(ctx, user, body) {
     throw new HttpError(400, 'INVALID', '선택한 번호를 다시 확인해 주세요.');
   }
   wanted.forEach((n) => integer(n, '번호', 1, product.total));
-  const requestKey = text(body.requestKey, '요청 번호', { min: 16, max: 80, pattern: /^[\w-]+$/ });
+  const requestKey = readKey(body);
 
-  // 같은 요청 번호면 주문번호도 같아서, 버튼을 여러 번 눌러도 주문은 하나만 생깁니다.
-  const id = `bb${createHash('sha256').update(`${user.uid}:${requestKey}`).digest('hex').slice(0, 24)}`;
+  const id = orderId(user.uid, requestKey);
   const existing = await ctx.store.get(orderKey(user.uid, id));
   if (existing) return viewOrder(existing);
   if (body.unitPrice !== product.price) {
@@ -62,7 +86,7 @@ export async function createOrder(ctx, user, body) {
     status: 'pending',
     attempt: 0,
     createdAt: now(),
-    expiresAt: new Date(Date.now() + RESERVE_MINUTES * 60_000).toISOString(),
+    expiresAt: expiry(),
   };
   if (await ctx.store.create(orderKey(user.uid, id), order)) return viewOrder(order);
   return viewOrder(await loadOrder(ctx.store, user.uid, id));
@@ -82,8 +106,8 @@ export async function startPayment(ctx, user, id, body) {
     const attempt = o.attempt + 1;
     return { ...o, attempt, pgOrderId: `${o.id}-${attempt}`, method: body.method, agreedAt: now() };
   });
-  const board = await loadBoard(ctx.store, await findProduct(ctx, order.slug));
-  if (!order.numbers.every((n) => board.numbers[n]?.orderId === order.id)) {
+  const board = order.kind === 'shipping' ? null : await loadBoard(ctx.store, await findProduct(ctx, order.slug));
+  if (board && !order.numbers.every((n) => board.numbers[n]?.orderId === order.id)) {
     await finish(ctx, order, ['pending'], { status: 'expired' });
     throw new HttpError(409, 'ORDER_CLOSED', '예약한 번호가 풀렸어요. 번호를 다시 골라 주세요.');
   }
@@ -116,18 +140,41 @@ export async function confirmPayment(ctx, user, body) {
   return viewOrder(order.status === 'confirming' ? await settle(ctx, order) : order);
 }
 
+// 주문 종류마다 승인 전에 잡을 것(hold), 승인 뒤 할 일(done), 승인되지 않았을 때 풀 것(undo)이 다릅니다.
+async function steps(ctx, order) {
+  if (order.kind === 'shipping') {
+    return {
+      hold: () => claimItems(ctx, order),
+      done: () => openShipping(ctx, order),
+      undo: () => releaseItems(ctx, order),
+      lost: '이미 배송을 신청했거나 상태가 바뀐 카드가 있어요. 돈은 빠져나가지 않았어요.',
+    };
+  }
+  const product = await findProduct(ctx, order.slug);
+  return {
+    hold: () => lockForPayment(ctx.store, product, order),
+    async done() {
+      await markSold(ctx.store, product, order);
+      const board = await loadBoard(ctx.store, product);
+      for (const n of order.numbers) await syncVaultItem(ctx.store, product, n, board.numbers[n]);
+    },
+    undo: () => release(ctx.store, product, order.id),
+    lost: '결제 전에 번호 예약이 풀렸어요. 돈은 빠져나가지 않았어요.',
+  };
+}
+
 // 승인 확인 중인 주문을 끝까지 처리합니다. 중간에 끊겨도 여러 번 다시 불러도 결과는 같습니다.
 export async function settle(ctx, order) {
   const adapter = paymentAdapter(ctx.settings);
   if (!adapter) return order;
-  const product = await findProduct(ctx, order.slug);
+  const step = await steps(ctx, order);
 
-  // 1) 번호를 고정하지 못하면 승인을 요청하지 않습니다. 돈이 빠져나가지 않습니다.
-  if (!(await lockForPayment(ctx.store, product, order))) {
-    await release(ctx.store, product, order.id);
+  // 1) 번호나 카드를 고정하지 못하면 승인을 요청하지 않습니다. 돈이 빠져나가지 않습니다.
+  if (!(await step.hold())) {
+    await step.undo();
     return finish(ctx, order, ['confirming'], {
       status: 'expired',
-      failure: { code: 'OUT_OF_STOCK', message: '결제 전에 번호 예약이 풀렸어요. 돈은 빠져나가지 않았어요.' },
+      failure: { code: 'OUT_OF_STOCK', message: step.lost },
     });
   }
 
@@ -141,9 +188,7 @@ export async function settle(ctx, order) {
 
   // 3) 결과를 반영합니다. 결과를 모르면 번호를 잡아 둔 채 다음 확인을 기다립니다.
   if (outcome.result === 'paid') {
-    await markSold(ctx.store, product, order);
-    const board = await loadBoard(ctx.store, product);
-    for (const n of order.numbers) await syncVaultItem(ctx.store, product, n, board.numbers[n]);
+    await step.done();
     return finish(ctx, order, ['confirming'], { status: 'paid', paidAt: now(), payMethod: outcome.method });
   }
   if (outcome.result === 'failed') {
@@ -151,7 +196,7 @@ export async function settle(ctx, order) {
       status: 'failed',
       failure: { code: outcome.code, message: outcome.message },
     });
-    await release(ctx.store, product, order.id);
+    await step.undo();
     return done;
   }
   return order;
@@ -174,8 +219,25 @@ export async function cancelOrder(ctx, user, id) {
     if (o.status !== 'pending') throw new HttpError(409, 'CANNOT_CANCEL', '이 단계에서는 직접 취소할 수 없어요. 1:1 문의로 알려 주세요.');
     return { ...o, status: 'cancelled' };
   });
-  await release(ctx.store, await findProduct(ctx, order.slug), id);
+  if (order.kind !== 'shipping') await release(ctx.store, await findProduct(ctx, order.slug), id);
   return viewOrder(order);
+}
+
+// 배송비 환불: 발송 전에만 하고, 환불되면 배송 신청을 취소해 카드를 보관함으로 되돌립니다.
+async function refundShipping(ctx, adapter, order) {
+  await holdShipping(ctx, order);
+  await finish(ctx, order, ['paid'], { status: 'refunding' });
+  const outcome = await adapter.cancel(ctx.settings, { paymentKey: order.paymentKey, pgOrderId: order.pgOrderId, amount: order.amount });
+  if (outcome.result === 'unknown') {
+    throw new HttpError(502, 'REFUND_UNKNOWN', '결제사 응답을 받지 못했어요. 환불 버튼을 다시 눌러 결과를 확인해 주세요.');
+  }
+  if (outcome.result !== 'cancelled') {
+    await resumeShipping(ctx, order);
+    await finish(ctx, order, ['refunding'], { status: 'paid' });
+    throw new HttpError(502, 'REFUND_FAILED', outcome.message);
+  }
+  await closeShipping(ctx, order);
+  return finish(ctx, order, ['refunding'], { status: 'refunded', refundedAt: now() });
 }
 
 // 관리자 환불: 개봉 전 주문만, 결제사 취소가 확인된 뒤 번호를 다시 판매 상태로 돌립니다.
@@ -184,6 +246,7 @@ export async function refundOrder(ctx, uid, id) {
   if (!adapter) throw new HttpError(503, 'PAYMENT_OFF', '결제 연동이 꺼져 있어요.');
   const order = await loadOrder(ctx.store, uid, id);
   if (!['paid', 'refunding'].includes(order.status)) throw new HttpError(409, 'CANNOT_REFUND', '결제 완료된 주문만 환불할 수 있어요.');
+  if (order.kind === 'shipping') return refundShipping(ctx, adapter, order);
   const product = await findProduct(ctx, order.slug);
   // 환불하는 동안 개봉 처리되지 않도록 번호에 표시합니다.
   await changeBoard(ctx.store, product, (map) => {

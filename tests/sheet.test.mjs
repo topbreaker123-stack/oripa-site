@@ -86,7 +86,7 @@ test('카드 금액은 공개 응답, 회원 응답, 브라우저 파일 어디�
   const text = JSON.stringify(replies.map((r) => r.data));
   for (const secret of [777001, 188700, 913577]) assert.ok(!text.includes(String(secret)));
   assert.doesNotMatch(text, /amounts|maxDraws|breakEven|"gap"|syncedAt|script\.google/);
-  assert.deepEqual(Object.keys(replies[1].data[0]).sort(), ['hits', 'image', 'maxPerOrder', 'name', 'price', 'slug', 'status', 'summary', 'total']);
+  assert.deepEqual(Object.keys(replies[1].data[0]).sort(), ['hits', 'image', 'lastOne', 'maxPerOrder', 'name', 'price', 'rest', 'slug', 'status', 'summary', 'total']);
   assert.ok(replies[1].data[0].hits.every((h) => typeof h === 'string'));
   assert.ok((await admin('GET', '/api/admin/sheet')).data.cards.some((c) => c.amount === 777001));
 });
