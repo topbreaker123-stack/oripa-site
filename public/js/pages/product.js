@@ -1,0 +1,148 @@
+// 오리파 상세: 수량과 번호 선택, 힛 카드 이름
+import products from '/data/products.js';
+import site from '/data/site.js';
+import { post, session } from '../lib/api.js';
+import { gridKeys, legend, numberGrid, paintGrid, watchBoard } from '../lib/board.js';
+import { fillable, html, show } from '../lib/html.js';
+import { badge, busy, thumb, toast, won } from '../lib/ui.js';
+
+export const title = ({ slug }) => products.find((p) => p.slug === slug)?.name || '상품';
+
+export default function product(root, { params, query, navigate }) {
+  const p = products.find((x) => x.slug === params.slug);
+  if (!p) {
+    show(root, html`<h1 tabindex="-1">상품을 찾을 수 없어요</h1><p class="actions"><a class="btn" href="/">오리파 목록으로</a></p>`);
+    return undefined;
+  }
+  const clamp = (n) => Math.min(Math.max(Math.trunc(n) || 1, 1), p.maxPerOrder);
+  const picked = new Set((query.get('numbers') || '').split(',').map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= p.total).slice(0, p.maxPerOrder));
+  let qty = clamp(Math.max(Number(query.get('qty')), picked.size));
+  let board = null;
+  let requestKey = crypto.randomUUID();
+  const payable = session.features.payment;
+
+  show(root, html`
+    <div class="detail">
+      ${thumb(p)}
+      <section class="buy">
+        <div id="state">${badge(p.status)}</div>
+        <h1 tabindex="-1">${p.name}</h1>
+        <p class="muted">${p.summary}</p>
+        <p class="price">${won(p.price)} <small>1구</small></p>
+        <dl class="rows">
+          <div><dt>남은 수량</dt><dd><span id="left">확인 중</span> / ${p.total}구</dd></div>
+          <div><dt>보관함 보관</dt><dd>개봉일부터 ${site.storageMonths}개월</dd></div>
+          <div><dt>배송비</dt><dd>${fillable(site.policy.shippingFee)}</dd></div>
+        </dl>
+        <div class="qty">
+          <label for="qty">구매 수량</label>
+          <div class="stepper">
+            <button type="button" id="minus" aria-label="수량 줄이기">−</button>
+            <input id="qty" type="number" inputmode="numeric" min="1" max="${p.maxPerOrder}" value="${qty}">
+            <button type="button" id="plus" aria-label="수량 늘리기">+</button>
+          </div>
+        </div>
+        <p class="picked" id="picked" aria-live="polite"></p>
+        <p class="total"><span>총 결제 금액</span><strong id="total"></strong></p>
+        <button type="button" class="btn btn-primary btn-wide" id="buy" ${payable && p.status === 'open' ? '' : html`disabled`}>
+          ${p.status !== 'open' ? '지금은 판매하지 않아요' : payable ? '구매하기' : '홈페이지 결제 준비 중'}
+        </button>
+        ${site.smartstoreUrl ? html`<a class="btn btn-wide" href="${site.smartstoreUrl}" target="_blank" rel="noopener">스마트스토어에서 구매<span class="sr"> (새 창)</span></a>` : ''}
+        <p class="fine">만 ${site.adultAge}세 이상 성인인증을 마친 회원만 구매할 수 있어요. <a href="/refund">환불·취소 정책</a></p>
+      </section>
+    </div>
+
+    <section class="block" aria-labelledby="numbers-title">
+      <div class="block-head">
+        <div>
+          <h2 id="numbers-title">번호 선택</h2>
+          <p class="muted">원하는 번호를 고르세요. 고르지 않은 수량은 남은 번호 중에서 자동으로 정해져요.</p>
+        </div>
+        ${legend(['-', 'r', 's', 'o'])}
+      </div>
+      ${numberGrid(p.total, `${p.name} 번호판. 방향키로 이동하고 스페이스로 선택하세요.`)}
+      <p class="fine">번호는 스마트스토어 옵션 번호와 같아요.</p>
+    </section>
+
+    <section class="block" aria-labelledby="hits-title">
+      <h2 id="hits-title">힛 카드 ${p.hits.length}장</h2>
+      <ol class="hits">${p.hits.map((name) => html`<li>${fillable(name)}</li>`)}</ol>
+      ${p.rest ? html`<p class="fine">${p.rest}</p>` : ''}
+      ${p.lastOne ? html`<p class="fine">라스트원: ${p.lastOne}</p>` : ''}
+    </section>`);
+
+  const $ = (id) => root.querySelector(`#${id}`);
+  const grid = root.querySelector('.grid');
+  gridKeys(grid);
+
+  function draw() {
+    if (board) {
+      const lost = [...picked].filter((n) => board.cells[n - 1] !== '-');
+      if (lost.length) {
+        lost.forEach((n) => picked.delete(n));
+        toast(`${lost.join(', ')}번은 다른 분이 먼저 선택해서 뺐어요.`);
+      }
+      paintGrid(grid, board.cells, picked, { lockTaken: true });
+      const left = board.counts.available + board.counts.reserved;
+      $('left').textContent = left;
+      if (!left && p.status === 'open') {
+        show($('state'), badge('soldout'));
+        $('buy').textContent = '품절';
+      }
+    }
+    $('qty').value = qty;
+    $('minus').disabled = qty <= 1;
+    $('plus').disabled = qty >= p.maxPerOrder;
+    $('total').textContent = won(p.price * qty);
+    const list = [...picked].sort((a, b) => a - b).map((n) => `${n}번`).join(', ');
+    const rest = qty - picked.size;
+    $('picked').textContent = !list ? `번호 ${qty}개 자동 배정` : rest ? `${list} 선택, 나머지 ${rest}개 자동 배정` : `${list} 선택`;
+  }
+
+  function setQty(value) {
+    qty = clamp(value);
+    while (picked.size > qty) picked.delete([...picked].pop());
+    draw();
+  }
+  $('minus').addEventListener('click', () => setQty(qty - 1));
+  $('plus').addEventListener('click', () => setQty(qty + 1));
+  $('qty').addEventListener('change', (e) => setQty(Number(e.target.value)));
+
+  grid.addEventListener('click', (e) => {
+    const cell = e.target.closest('.cell');
+    if (!cell || !board) return;
+    const n = Number(cell.dataset.n);
+    if (picked.has(n)) {
+      picked.delete(n);
+    } else if (board.cells[n - 1] !== '-') {
+      toast(`${n}번은 지금 선택할 수 없어요.`);
+      return;
+    } else if (picked.size >= p.maxPerOrder) {
+      toast(`한 번에 ${p.maxPerOrder}구까지 살 수 있어요.`);
+      return;
+    } else {
+      picked.add(n);
+      qty = Math.max(qty, picked.size);
+    }
+    draw();
+  });
+
+  $('buy').addEventListener('click', (e) => busy(e.currentTarget, async () => {
+    const back = `${location.pathname}?qty=${qty}${picked.size ? `&numbers=${[...picked].join(',')}` : ''}`;
+    if (!session.user) return navigate(`/login?next=${encodeURIComponent(back)}`);
+    if (!session.user.consent || session.user.adult.status !== 'verified') return navigate(`/verify?next=${encodeURIComponent(back)}`);
+    try {
+      history.replaceState(null, '', back);
+      const order = await post('/api/orders', { slug: p.slug, qty, numbers: [...picked], requestKey });
+      return await navigate(`/checkout/${order.id}`);
+    } catch (error) {
+      requestKey = crypto.randomUUID();
+      (error.taken || []).forEach((n) => picked.delete(n));
+      draw();
+      throw error;
+    }
+  }));
+
+  draw();
+  return watchBoard(p.slug, { interval: 6000, onData(next) { board = next; draw(); } });
+}
