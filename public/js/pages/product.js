@@ -1,16 +1,16 @@
 // 오리파 상세: 수량과 번호 선택, 힛 카드 이름
-import products from '/data/products.js';
 import site from '/data/site.js';
 import { post, session } from '../lib/api.js';
 import { starIcon } from '../lib/art.js';
 import { gridKeys, legend, numberGrid, paintGrid, watchBoard } from '../lib/board.js';
+import { cachedProduct, loadProducts, outdated } from '../lib/catalog.js';
 import { fillable, html, show } from '../lib/html.js';
 import { badge, busy, thumb, toast, won } from '../lib/ui.js';
 
-export const title = ({ slug }) => products.find((p) => p.slug === slug)?.name || '상품';
+export const title = ({ slug }) => cachedProduct(slug)?.name || '상품';
 
-export default function product(root, { params, query, navigate }) {
-  const p = products.find((x) => x.slug === params.slug);
+export default async function product(root, { params, query, navigate }) {
+  const p = (await loadProducts()).find((x) => x.slug === params.slug);
   if (!p) {
     show(root, html`<h1 tabindex="-1">상품을 찾을 수 없어요</h1><p class="actions"><a class="btn" href="/">오리파 목록으로</a></p>`);
     return undefined;
@@ -28,7 +28,7 @@ export default function product(root, { params, query, navigate }) {
       <section class="buy">
         <div id="state">${badge(p.status)}</div>
         <h1 tabindex="-1">${p.name}</h1>
-        <p class="muted">${p.summary}</p>
+        <p class="muted">${p.total}구 구성, ${p.summary}</p>
         <p class="price">${won(p.price)} <small>1구</small></p>
         <dl class="rows">
           <div><dt>남은 수량</dt><dd><span id="left">확인 중</span> / ${p.total}구</dd></div>
@@ -48,7 +48,6 @@ export default function product(root, { params, query, navigate }) {
         <button type="button" class="btn btn-primary btn-wide" id="buy" ${payable && p.status === 'open' ? '' : html`disabled`}>
           ${p.status !== 'open' ? '지금은 판매하지 않아요' : payable ? '구매하기' : '홈페이지 결제 준비 중'}
         </button>
-        ${site.smartstoreUrl ? html`<a class="btn btn-wide" href="${site.smartstoreUrl}" target="_blank" rel="noopener">스마트스토어에서 구매<span class="sr"> (새 창)</span></a>` : ''}
         <p class="fine">만 ${site.adultAge}세 이상 성인인증을 마친 회원만 구매할 수 있어요. <a href="/refund">환불·취소 정책</a></p>
       </section>
     </div>
@@ -62,7 +61,6 @@ export default function product(root, { params, query, navigate }) {
         ${legend(['-', 'r', 's', 'o'])}
       </div>
       ${numberGrid(p.total, `${p.name} 번호판. 방향키로 이동하고 스페이스로 선택하세요.`)}
-      <p class="fine">번호는 스마트스토어 옵션 번호와 같아요.</p>
     </section>
 
     <section class="block" aria-labelledby="hits-title">
@@ -126,16 +124,31 @@ export default function product(root, { params, query, navigate }) {
     draw();
   });
 
+  const here = () => `/products/${p.slug}?qty=${qty}${picked.size ? `&numbers=${[...picked].join(',')}` : ''}`;
+  // 보고 있는 동안 가격이나 구 수가 바뀌면, 고른 번호를 유지한 채 새 정보로 다시 엽니다.
+  let reloading = false;
+  let stopped = false;
+  async function refresh() {
+    if (reloading) return;
+    reloading = true;
+    const fresh = (await loadProducts({ force: true })).find((x) => x.slug === p.slug);
+    reloading = false;
+    if (stopped || !fresh || !outdated(p, fresh)) return;
+    toast('상품 정보가 바뀌어 새로 불러왔어요.');
+    await navigate(here(), { replace: true });
+  }
+
   $('buy').addEventListener('click', (e) => busy(e.currentTarget, async () => {
-    const back = `${location.pathname}?qty=${qty}${picked.size ? `&numbers=${[...picked].join(',')}` : ''}`;
+    const back = here();
     if (!session.user) return navigate(`/login?next=${encodeURIComponent(back)}`);
     if (!session.user.consent || session.user.adult.status !== 'verified') return navigate(`/verify?next=${encodeURIComponent(back)}`);
     try {
       history.replaceState(null, '', back);
-      const order = await post('/api/orders', { slug: p.slug, qty, numbers: [...picked], requestKey });
+      const order = await post('/api/orders', { slug: p.slug, unitPrice: p.price, qty, numbers: [...picked], requestKey });
       return await navigate(`/checkout/${order.id}`);
     } catch (error) {
       requestKey = crypto.randomUUID();
+      if (error.code === 'PRICE_CHANGED') return void await refresh();
       (error.taken || []).forEach((n) => picked.delete(n));
       draw();
       throw error;
@@ -143,5 +156,13 @@ export default function product(root, { params, query, navigate }) {
   }));
 
   draw();
-  return watchBoard(p.slug, { interval: 6000, onData(next) { board = next; draw(); } });
+  const stop = watchBoard(p.slug, {
+    interval: 6000,
+    onData(next) {
+      if (outdated(p, next)) return void refresh();
+      board = next;
+      draw();
+    },
+  });
+  return () => { stopped = true; stop(); };
 }

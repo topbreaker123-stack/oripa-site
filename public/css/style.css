@@ -285,6 +285,10 @@ button.cell.is-available.is-picked { background: var(--brand); border-color: var
 .inline { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
 .inline > * + * { margin-top: 0; }
 .problems { list-style: disc; padding-left: 20px; margin-top: 12px; }
+.sheet-title { margin-top: 32px; }
+.panel .rows + .alert, .panel .actions + .fine { margin-top: 12px; }
+.sync-ok { color: var(--sold); }
+.sync-bad { color: var(--bad); }
 #tab h2 { margin-top: 24px; }
 #tab .cards h2 { margin-top: 10px; }
 

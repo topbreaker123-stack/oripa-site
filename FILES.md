@@ -13,14 +13,15 @@
 | [`public/css/style.css`](public/css/style.css) | 전체 디자인(브랜드 색, 배너, 카드 효과, 버튼, 배지, 표, 폼, 번호판, 현황판, 모바일) |
 | [`public/images/favicon.svg`](public/images/favicon.svg) | 브라우저 탭 아이콘 |
 | [`public/data/site.js`](public/data/site.js) | 사업자 정보, 채널 주소, 방송 안내, 보관 기간 등 공통 설정 |
-| [`public/data/products.js`](public/data/products.js) | 상품 데이터(피카츄 오리파 200구, 62,900원) |
-| [`public/data/hits.js`](public/data/hits.js) | 힛 카드 10장 이름 |
+| [`public/data/products.js`](public/data/products.js) | 상품 기본값(시트를 못 읽을 때 사용, 금액 없음) |
+| [`public/data/hits.js`](public/data/hits.js) | 힛 카드 이름 기본값 |
 | [`public/data/policies/terms.js`](public/data/policies/terms.js) | 이용약관 본문 |
 | [`public/data/policies/privacy.js`](public/data/policies/privacy.js) | 개인정보처리방침 본문 |
 | [`public/data/policies/refund.js`](public/data/policies/refund.js) | 환불·취소 정책 본문 |
 | [`public/js/app.js`](public/js/app.js) | 화면 전환, 머리말·꼬리말, ?display=1 판별 |
 | [`public/js/lib/art.js`](public/js/lib/art.js) | 직접 그린 카드 그림, 별 무늬, 로고 표시(SVG) |
 | [`public/js/lib/api.js`](public/js/lib/api.js) | 서버 요청과 로그인 상태 |
+| [`public/js/lib/catalog.js`](public/js/lib/catalog.js) | 상품 정보 불러오기(서버 값, 실패하면 기본값) |
 | [`public/js/lib/board.js`](public/js/lib/board.js) | 번호판 표시와 자동 갱신(상세, 관리자, 현황판 공용) |
 | [`public/js/lib/html.js`](public/js/lib/html.js) | 안전한 HTML 조각 만들기 |
 | [`public/js/lib/providers.js`](public/js/lib/providers.js) | 결제창·본인인증창 호출(연동 교체 지점) |
@@ -36,7 +37,7 @@
 | [`public/js/pages/inquiries.js`](public/js/pages/inquiries.js) | 1:1 문의 작성, 목록, 상세·답변 |
 | [`public/js/pages/policy.js`](public/js/pages/policy.js) | 약관·개인정보·환불 화면 |
 | [`public/js/pages/display.js`](public/js/pages/display.js) | OBS 방송 현황판 |
-| [`public/js/pages/admin.js`](public/js/pages/admin.js) | 관리자(번호, 주문, 배송, 문의, 설정 상태) |
+| [`public/js/pages/admin.js`](public/js/pages/admin.js) | 관리자(번호, 시트·이득구간, 주문, 배송, 문의, 설정 상태) |
 | [`netlify/functions/api.mjs`](netlify/functions/api.mjs) | 서버 입구. /api 주소별 연결 |
 | [`server/settings.mjs`](server/settings.mjs) | 환경변수 확인, 운영·테스트 구분 |
 | [`server/store.mjs`](server/store.mjs) | 데이터 저장(Netlify Blobs)과 저장 구조 설명 |
@@ -44,7 +45,10 @@
 | [`server/time.mjs`](server/time.mjs) | 한국 시간 날짜, 보관 기간, 만 나이 계산 |
 | [`server/auth.mjs`](server/auth.mjs) | 로그인 쿠키, 구글 로그인, 관리자 로그인 |
 | [`server/adult.mjs`](server/adult.mjs) | 약관 동의와 성인인증 상태 |
-| [`server/board.mjs`](server/board.mjs) | 1~200번 판매·개봉 상태와 예약 |
+| [`server/sheet.mjs`](server/sheet.mjs) | 구글 시트 읽기, 값 확인, 마지막 값 보관 |
+| [`server/catalog.mjs`](server/catalog.mjs) | 상품 정보 합치기, 방문자에게 보낼 항목 고르기 |
+| [`server/profit.mjs`](server/profit.mjs) | 이득구간 계산(관리자 전용) |
+| [`server/board.mjs`](server/board.mjs) | 번호별 판매·개봉 상태와 예약 |
 | [`server/orders.mjs`](server/orders.mjs) | 주문, 결제 승인, 취소, 환불 |
 | [`server/vault.mjs`](server/vault.mjs) | 보관함과 배송 신청 |
 | [`server/inquiries.mjs`](server/inquiries.mjs) | 1:1 문의, 첨부, 답변 |
@@ -55,10 +59,13 @@
 | [`server/adapters/payment/index.mjs`](server/adapters/payment/index.mjs) | 결제사 연결 규칙(연동 교체 지점) |
 | [`server/adapters/payment/toss.mjs`](server/adapters/payment/toss.mjs) | 토스페이먼츠 결제 |
 | [`server/adapters/payment/test.mjs`](server/adapters/payment/test.mjs) | 테스트 결제 |
+| [`google-sheet/bbumcard-sheet-template.xlsx`](google-sheet/bbumcard-sheet-template.xlsx) | 구글 시트 템플릿(설정, 힛카드, 계산 탭) |
+| [`google-sheet/Code.gs`](google-sheet/Code.gs) | 시트에 붙이는 스크립트(보호, 서버에 값 전달) |
 | [`sample-data/sample.mjs`](sample-data/sample.mjs) | 예시 판매·개봉·보관함·문의 데이터 |
 | [`sample-data/seed.mjs`](sample-data/seed.mjs) | 예시 데이터를 테스트 저장소에 넣기 |
 | [`scripts/dev.mjs`](scripts/dev.mjs) | 내 컴퓨터용 실행 서버 |
 | [`scripts/local-blobs.mjs`](scripts/local-blobs.mjs) | 내 컴퓨터용 데이터 저장소 |
 | [`tests/helpers.mjs`](tests/helpers.mjs) | 테스트 공통 도구 |
 | [`tests/shop.test.mjs`](tests/shop.test.mjs) | 주문·결제·보관함·문의·관리자 테스트 |
+| [`tests/sheet.test.mjs`](tests/sheet.test.mjs) | 시트 연동, 이득구간, 금액 비공개 테스트 |
 | [`tests/rules.test.mjs`](tests/rules.test.mjs) | 가격·확률 미표시, 날짜, 연동 규칙 테스트 |

@@ -1,14 +1,14 @@
-// 관리자: 번호 상태(스마트스토어 판매분, 방송 개봉), 주문, 배송, 문의
-import products from '/data/products.js';
+// 관리자: 번호 상태(판매, 개봉), 구글 시트와 이득구간, 주문, 배송, 문의
 import { get, post } from '../lib/api.js';
 import { gridKeys, legend, numberGrid, paintGrid } from '../lib/board.js';
+import { loadProducts } from '../lib/catalog.js';
 import { html, show } from '../lib/html.js';
 import { badge, busy, dateTime, empty, formError, toast, won } from '../lib/ui.js';
 
 export const title = '관리자';
 
-const TABS = [['numbers', '번호 관리'], ['orders', '주문'], ['shipping', '배송'], ['inquiries', '문의'], ['status', '설정 상태']];
-const CHANNEL = { site: '홈페이지', smartstore: '스마트스토어', offline: '기타' };
+const TABS = [['numbers', '번호 관리'], ['sheet', '시트·이득구간'], ['orders', '주문'], ['shipping', '배송'], ['inquiries', '문의'], ['status', '설정 상태']];
+const CHANNEL = { site: '홈페이지 주문', manual: '관리자 입력' };
 
 export default async function admin(root, { query, navigate }) {
   let status;
@@ -27,7 +27,7 @@ export default async function admin(root, { query, navigate }) {
     await post('/api/admin/logout');
     await navigate('/admin');
   }));
-  return { numbers, orders, shipping, inquiries, status: settings }[tab](root.querySelector('#tab'), status);
+  return { numbers, sheet, orders, shipping, inquiries, status: settings }[tab](root.querySelector('#tab'), status);
 }
 
 function login(root, navigate) {
@@ -62,17 +62,17 @@ export function parseNumbers(value, total) {
 }
 
 async function numbers(root) {
+  const products = await loadProducts();
   let product = products[0];
   let board;
   const picked = new Set();
   show(root, html`
-    <p class="muted">스마트스토어에서 팔린 번호는 판매로, 방송에서 연 번호는 개봉으로 바꿔 주세요. 상세 화면과 방송 현황판에 몇 초 안에 반영돼요.</p>
+    <p class="muted">판매한 번호는 판매로, 방송에서 연 번호는 개봉으로 바꿔 주세요. 홈페이지에서 결제한 번호는 자동으로 판매로 바뀌어요. 상세 화면과 방송 현황판에 몇 초 안에 반영돼요.</p>
     <div class="admin-numbers">
       <form class="panel form sticky" novalidate>
         <label ${products.length < 2 ? html`hidden` : ''}>상품<select name="product">${products.map((p) => html`<option value="${p.slug}">${p.name}</option>`)}</select></label>
         <label>번호<input name="numbers" inputmode="text" autocomplete="off" placeholder="예: 3, 10-15"></label>
         <label>개봉 카드 이름(번호 하나일 때)<input name="result" maxlength="80" autocomplete="off"></label>
-        <label>새로 판매 처리할 때 판매 경로<select name="channel"><option value="smartstore">스마트스토어</option><option value="offline">기타</option></select></label>
         <p class="error" role="alert"></p>
         <div class="stack">
           <button class="btn btn-sold" data-state="sold">판매로 바꾸기</button>
@@ -102,7 +102,7 @@ async function numbers(root) {
   }
   async function load() {
     board = await get(`/api/admin/board?slug=${product.slug}`);
-    show(root.querySelector('#board'), numberGrid(product.total, '번호판. 방향키로 이동하고 스페이스로 선택하세요.'));
+    show(root.querySelector('#board'), numberGrid(board.total, '번호판. 방향키로 이동하고 스페이스로 선택하세요.'));
     const grid = root.querySelector('.grid');
     gridKeys(grid);
     grid.addEventListener('click', (e) => {
@@ -119,7 +119,7 @@ async function numbers(root) {
   const fillResult = () => { f.result.value = picked.size === 1 ? board.numbers[[...picked][0]]?.result || '' : ''; };
 
   f.numbers.addEventListener('input', () => {
-    const list = parseNumbers(f.numbers.value, product.total);
+    const list = parseNumbers(f.numbers.value, board.total);
     picked.clear();
     list?.forEach((n) => picked.add(n));
     fillResult();
@@ -136,13 +136,13 @@ async function numbers(root) {
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     formError(form, '');
-    const list = parseNumbers(f.numbers.value, product.total);
-    if (!list?.size) return void formError(form, `번호를 1부터 ${product.total} 사이로 적어 주세요. 예: 3, 10-15`);
+    const list = parseNumbers(f.numbers.value, board.total);
+    if (!list?.size) return void formError(form, `번호를 1부터 ${board.total} 사이로 적어 주세요. 예: 3, 10-15`);
     const { state } = e.submitter.dataset;
     if (state === 'available' && [...list].some((n) => board.cells[n - 1] !== '-') && !window.confirm(`${[...list].join(', ')}번을 다시 판매 가능한 상태로 되돌릴까요?`)) return;
     busy(e.submitter, async () => {
       board = await post('/api/admin/numbers', {
-        slug: product.slug, numbers: [...list], state, channel: f.channel.value, result: state === 'opened' ? f.result.value : '',
+        slug: product.slug, numbers: [...list], state, result: state === 'opened' ? f.result.value : '',
       });
       toast(`${list.size}개 번호를 바꿨어요.`);
       picked.clear();
@@ -157,9 +157,54 @@ async function numbers(root) {
   const timer = setInterval(async () => {
     if (document.hidden || form.querySelector('[aria-busy]')) return;
     const next = await get(`/api/admin/board?slug=${product.slug}`).catch(() => null);
-    if (!stopped && next && next.slug === product.slug && next.rev >= board.rev) { board = next; draw(); }
+    if (!stopped && next && next.slug === product.slug && next.rev >= board.rev) {
+      if (next.total !== board.total) return void load().catch(() => {});
+      board = next;
+      draw();
+    }
   }, 6000);
   return () => { stopped = true; clearInterval(timer); };
+}
+
+async function sheet(root) {
+  const draw = (d) => {
+    const last = d.lastAttempt;
+    const state = !d.connected ? '연결 안 됨' : last?.ok ? '성공' : last ? '실패' : '아직 읽지 않음';
+    show(root, html`
+      <div class="panel">
+        <dl class="rows">
+          <div><dt>마지막 동기화 성공</dt><dd>${d.syncedAt ? dateTime(d.syncedAt) : '없음'}</dd></div>
+          <div><dt>최근 시도</dt><dd>${last ? `${dateTime(last.at)} ` : ''}<strong class="${d.connected && last?.ok ? 'sync-ok' : 'sync-bad'}">${state}</strong></dd></div>
+          <div><dt>상품명</dt><dd>${d.name}</dd></div>
+          <div><dt>전체 구 수</dt><dd>${d.total}구</dd></div>
+          <div><dt>1구 가격</dt><dd>${won(d.price)}</dd></div>
+        </dl>
+        ${last && !last.ok && d.connected ? html`<p class="alert">${last.message} ${d.usingDefaults ? '지금은 기본값을 쓰고 있어요.' : '지금은 마지막으로 읽은 값을 쓰고 있어요.'}</p>` : ''}
+        ${d.connected
+          ? html`<p class="actions"><button type="button" class="btn btn-primary" id="sync">지금 동기화</button></p><p class="fine">시트를 고치면 1분쯤 뒤 자동으로 반영돼요.</p>`
+          : html`<p class="alert">구글 시트가 연결되지 않아 기본값을 쓰고 있어요. README의 구글 시트 연결 순서를 따라 주세요.</p>`}
+      </div>
+      <h2 class="sheet-title">이득구간</h2>
+      <p class="muted">카드 내부 금액과 1구 가격을 비교한 값이에요. 이 화면은 관리자만 볼 수 있으니 방송 화면에 띄우지 마세요.</p>
+      <div class="table-box"><table class="table">
+        <thead><tr><th scope="col">번호</th><th scope="col">카드 이름</th><th scope="col" class="num">내부 금액</th><th scope="col" class="num">손익분기</th><th scope="col" class="num">이득 최대 횟수</th><th scope="col" class="num">그때 쓴 총액</th><th scope="col" class="num">차액</th></tr></thead>
+        <tbody>${d.cards.map((c) => html`<tr>
+          <td data-label="번호">${c.no}</td>
+          <td data-label="카드 이름">${c.name}</td>
+          ${c.amount === null ? html`<td data-label="내부 금액" class="num">금액 미입력</td><td></td><td></td><td></td><td></td>` : html`
+          <td data-label="내부 금액" class="num">${won(c.amount)}</td>
+          <td data-label="손익분기" class="num">${c.breakEven.toFixed(2)}회${c.evenAt ? html`<small>${c.evenAt}회째 본전</small>` : ''}</td>
+          <td data-label="이득 최대 횟수" class="num"><strong>${c.maxDraws ? `${c.maxDraws}회` : '없음'}</strong></td>
+          <td data-label="그때 쓴 총액" class="num">${c.maxDraws ? won(c.spent) : '-'}</td>
+          <td data-label="차액" class="num">${c.maxDraws ? won(c.gap) : '-'}</td>`}
+        </tr>`)}</tbody></table></div>`);
+    root.querySelector('#sync')?.addEventListener('click', (e) => busy(e.currentTarget, async () => {
+      const next = await post('/api/admin/sheet');
+      draw(next);
+      toast(next.lastAttempt.ok ? '시트를 새로 읽었어요.' : '시트를 읽지 못했어요.');
+    }));
+  };
+  draw(await get('/api/admin/sheet'));
 }
 
 const who = (r) => html`${r.user?.name || '탈퇴 회원'}<small>${r.user?.email || ''}</small>`;

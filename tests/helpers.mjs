@@ -7,7 +7,7 @@ import { startLocalBlobs } from '../scripts/local-blobs.mjs';
 export async function startApp(env = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'bbum-'));
   const stop = await startLocalBlobs(dir);
-  for (const k of Object.keys(process.env)) if (/^(APP_MODE|SESSION_|ADMIN_|SITE_URL|GOOGLE_|ADULT_|PORTONE_|PAYMENT_|TOSS_)/.test(k)) delete process.env[k];
+  for (const k of Object.keys(process.env)) if (/^(APP_MODE|SESSION_|ADMIN_|SITE_URL|GOOGLE_|ADULT_|PORTONE_|PAYMENT_|TOSS_|SHEET_)/.test(k)) delete process.env[k];
   Object.assign(process.env, { APP_MODE: 'test', SESSION_SECRET: 's'.repeat(40), ADMIN_PASSWORD: 'admin-password-1' }, env);
   const { default: handle } = await import('../netlify/functions/api.mjs');
 
@@ -44,7 +44,7 @@ export async function startApp(env = {}) {
 }
 
 let count = 0;
-export const newOrder = (extra = {}) => ({ slug: 'pikachu-200', qty: 1, numbers: [], requestKey: `request-key-${String((count += 1)).padStart(8, '0')}`, ...extra });
+export const newOrder = (extra = {}) => ({ slug: 'pikachu-200', qty: 1, unitPrice: 62900, numbers: [], requestKey: `request-key-${String((count += 1)).padStart(8, '0')}`, ...extra });
 
 export async function pay(call, order, result = 'paid') {
   const { data } = await call('POST', `/api/orders/${order.id}/pay`, { method: 'CARD', agree: true });

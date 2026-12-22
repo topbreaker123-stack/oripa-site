@@ -9,6 +9,7 @@
 //   shipping/{회원}/{신청}            배송 신청
 //   inquiries/{회원}/{문의}           1:1 문의와 답변
 //   files/{회원}/{파일}               문의 첨부 이미지
+//   sheet/state                       구글 시트에서 마지막으로 읽은 값과 동기화 기록(카드 금액 포함, 비공개)
 //   limits/{종류}/{대상}              반복 시도 제한 기록
 //   secrets/session                   자동으로 만든 로그인 쿠키 서명 값
 import { getStore } from '@netlify/blobs';

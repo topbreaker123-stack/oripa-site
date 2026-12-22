@@ -10,7 +10,7 @@ const cells = async (call) => (await call('GET', '/api/board?slug=pikachu-200'))
 test('처음에는 200구가 모두 남아 있고 구매자 정보는 공개되지 않는다', async () => {
   const { data } = await app.client()('GET', '/api/board?slug=pikachu-200');
   assert.equal(data.cells, '-'.repeat(200));
-  assert.deepEqual(Object.keys(data).sort(), ['cells', 'counts', 'rev', 'slug', 'total', 'updatedAt']);
+  assert.deepEqual(Object.keys(data).sort(), ['cells', 'counts', 'name', 'price', 'rev', 'slug', 'total', 'updatedAt']);
 });
 
 test('로그인, 약관 동의, 성인인증 전에는 주문할 수 없다', async () => {
@@ -102,7 +102,7 @@ test('결제 거절과 주문 취소는 번호를 풀고, 응답 지연은 번�
   assert.equal((await cells(call))[119], 's');
 });
 
-test('결제 직전에 스마트스토어에서 팔린 번호는 승인하지 않는다', async () => {
+test('결제 직전에 관리자가 판매로 바꾼 번호는 승인하지 않는다', async () => {
   const call = await app.buyer('경합');
   const admin = await app.admin();
   const order = (await call('POST', '/api/orders', newOrder({ numbers: [130] }))).data;
@@ -157,7 +157,7 @@ test('문의는 본인만 보고, 이미지가 아닌 첨부는 거절한다', a
 
 test('관리자 기능과 변경 요청은 권한과 출처를 확인한다', async () => {
   const call = await app.buyer('일반');
-  for (const path of ['board?slug=pikachu-200', 'orders', 'shipping', 'inquiries', 'status']) {
+  for (const path of ['board?slug=pikachu-200', 'orders', 'shipping', 'inquiries', 'status', 'sheet']) {
     assert.equal((await call('GET', `/api/admin/${path}`)).status, 401);
   }
   assert.equal((await call('POST', '/api/admin/numbers', { slug: 'pikachu-200', numbers: [1], state: 'sold' })).status, 401);

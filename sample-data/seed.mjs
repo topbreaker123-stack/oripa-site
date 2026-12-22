@@ -14,8 +14,8 @@ export async function seed(store) {
   const uid = userId('test', sample.member.name);
   const orderId = `bb${createHash('sha256').update('sample').digest('hex').slice(0, 24)}`;
   const numbers = {};
-  for (const n of sample.smartstoreSold) numbers[n] = { s: 'sold', ch: 'smartstore', soldAt: now };
-  for (const n of sample.smartstoreOpened) numbers[n] = { s: 'opened', ch: 'smartstore', soldAt: now, openedAt: now };
+  for (const n of sample.soldNumbers) numbers[n] = { s: 'sold', ch: 'manual', soldAt: now };
+  for (const n of sample.openedNumbers) numbers[n] = { s: 'opened', ch: 'manual', soldAt: now, openedAt: now };
   for (const m of sample.memberNumbers) {
     numbers[m.number] = { s: m.state, ch: 'site', orderId, uid, soldAt: m.openedAt || now, openedAt: m.openedAt, result: m.result };
   }

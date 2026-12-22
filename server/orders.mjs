@@ -3,7 +3,8 @@
 //       그 외 종료: failed 승인 거절, cancelled 직접 취소, expired 시간 초과·재고 없음(결제 안 됨)
 import { createHash } from 'node:crypto';
 import { paymentAdapter } from './adapters/payment/index.mjs';
-import { RESERVE_MINUTES, changeBoard, findProduct, loadBoard, lockForPayment, markSold, release, reserve } from './board.mjs';
+import { RESERVE_MINUTES, changeBoard, loadBoard, lockForPayment, markSold, release, reserve } from './board.mjs';
+import { findProduct } from './catalog.mjs';
 import { HttpError, integer, text } from './http.mjs';
 import { limit } from './store.mjs';
 import { removeVaultItem, syncVaultItem } from './vault.mjs';
@@ -28,7 +29,7 @@ export function viewOrder(order) {
 }
 
 export async function createOrder(ctx, user, body) {
-  const product = findProduct(body.slug);
+  const product = await findProduct(ctx, body.slug);
   if (!ctx.settings.payment) throw new HttpError(503, 'PAYMENT_OFF', '홈페이지 결제를 준비하고 있어요.');
   if (product.status !== 'open') throw new HttpError(409, 'NOT_ON_SALE', '지금은 판매하지 않는 상품이에요.');
   const qty = integer(body.qty, '수량', 1, product.maxPerOrder);
@@ -43,6 +44,9 @@ export async function createOrder(ctx, user, body) {
   const id = `bb${createHash('sha256').update(`${user.uid}:${requestKey}`).digest('hex').slice(0, 24)}`;
   const existing = await ctx.store.get(orderKey(user.uid, id));
   if (existing) return viewOrder(existing);
+  if (body.unitPrice !== product.price) {
+    throw new HttpError(409, 'PRICE_CHANGED', '상품 정보가 방금 바뀌었어요. 가격을 다시 확인한 뒤 구매해 주세요.');
+  }
 
   await limit(ctx.store, 'order', user.uid, 30, 10, '주문을 너무 자주 시도했어요. 잠시 후 다시 해 주세요.');
   const numbers = await reserve(ctx.store, product, { orderId: id, uid: user.uid, qty, wanted });
@@ -78,7 +82,7 @@ export async function startPayment(ctx, user, id, body) {
     const attempt = o.attempt + 1;
     return { ...o, attempt, pgOrderId: `${o.id}-${attempt}`, method: body.method, agreedAt: now() };
   });
-  const board = await loadBoard(ctx.store, findProduct(order.slug));
+  const board = await loadBoard(ctx.store, await findProduct(ctx, order.slug));
   if (!order.numbers.every((n) => board.numbers[n]?.orderId === order.id)) {
     await finish(ctx, order, ['pending'], { status: 'expired' });
     throw new HttpError(409, 'ORDER_CLOSED', '예약한 번호가 풀렸어요. 번호를 다시 골라 주세요.');
@@ -116,7 +120,7 @@ export async function confirmPayment(ctx, user, body) {
 export async function settle(ctx, order) {
   const adapter = paymentAdapter(ctx.settings);
   if (!adapter) return order;
-  const product = findProduct(order.slug);
+  const product = await findProduct(ctx, order.slug);
 
   // 1) 번호를 고정하지 못하면 승인을 요청하지 않습니다. 돈이 빠져나가지 않습니다.
   if (!(await lockForPayment(ctx.store, product, order))) {
@@ -170,7 +174,7 @@ export async function cancelOrder(ctx, user, id) {
     if (o.status !== 'pending') throw new HttpError(409, 'CANNOT_CANCEL', '이 단계에서는 직접 취소할 수 없어요. 1:1 문의로 알려 주세요.');
     return { ...o, status: 'cancelled' };
   });
-  await release(ctx.store, findProduct(order.slug), id);
+  await release(ctx.store, await findProduct(ctx, order.slug), id);
   return viewOrder(order);
 }
 
@@ -180,7 +184,7 @@ export async function refundOrder(ctx, uid, id) {
   if (!adapter) throw new HttpError(503, 'PAYMENT_OFF', '결제 연동이 꺼져 있어요.');
   const order = await loadOrder(ctx.store, uid, id);
   if (!['paid', 'refunding'].includes(order.status)) throw new HttpError(409, 'CANNOT_REFUND', '결제 완료된 주문만 환불할 수 있어요.');
-  const product = findProduct(order.slug);
+  const product = await findProduct(ctx, order.slug);
   // 환불하는 동안 개봉 처리되지 않도록 번호에 표시합니다.
   await changeBoard(ctx.store, product, (map) => {
     const entries = order.numbers.map((n) => map[n]);

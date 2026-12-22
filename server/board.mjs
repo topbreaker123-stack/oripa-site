@@ -6,18 +6,11 @@
 //   reserved  주문 확인·결제 중. until 이 지나면 자동으로 남음 처리. paying 이면 결제 승인 중이라 풀리지 않음
 //   sold      판매됨
 //   opened    개봉됨
-// 판매 경로(ch): site 홈페이지, smartstore 스마트스토어, offline 그 외
+// 처리 경로(ch): site 홈페이지 주문, manual 관리자 입력
 import { randomInt } from 'node:crypto';
-import products from '../public/data/products.js';
 import { HttpError } from './http.mjs';
 
 export const RESERVE_MINUTES = 10;
-
-export function findProduct(slug) {
-  const product = products.find((p) => p.slug === slug);
-  if (!product) throw new HttpError(404, 'NO_PRODUCT', '상품을 찾을 수 없어요.');
-  return product;
-}
 
 export const boardKey = (slug) => `boards/${slug}`;
 const emptyBoard = () => ({ rev: 0, updatedAt: null, numbers: {} });
@@ -51,7 +44,8 @@ export function publicBoard(product, board) {
     counts[s] += 1;
     cells += letters[s];
   }
-  return { slug: product.slug, total: product.total, rev: board.rev, updatedAt: board.updatedAt, counts, cells };
+  const { slug, name, price, total } = product;
+  return { slug, name, price, total, rev: board.rev, updatedAt: board.updatedAt, counts, cells };
 }
 
 export async function reserve(store, product, { orderId, uid, qty, wanted }) {

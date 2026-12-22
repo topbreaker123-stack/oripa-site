@@ -5,9 +5,9 @@ const ago = (days) => new Date(Date.now() - days * day).toISOString();
 
 export const member = { name: '테스트회원' };
 
-// 번호판: 스마트스토어 판매분과 개봉분
-export const smartstoreSold = [3, 8, 14, 21, 22, 37, 45, 58, 63, 77, 90, 101, 118, 126, 133, 149, 156, 172, 185, 199];
-export const smartstoreOpened = [5, 12, 30, 41, 66, 84, 109, 140, 167, 190];
+// 번호판: 관리자가 입력한 판매 번호와 개봉 번호
+export const soldNumbers = [3, 8, 14, 21, 22, 37, 45, 58, 63, 77, 90, 101, 118, 126, 133, 149, 156, 172, 185, 199];
+export const openedNumbers = [5, 12, 30, 41, 66, 84, 109, 140, 167, 190];
 
 // 회원 보관함: 상태마다 하나씩
 export const memberNumbers = [

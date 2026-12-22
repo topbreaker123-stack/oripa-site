@@ -1,8 +1,8 @@
 // 메인: 배너, 진행 중인 오리파 목록, 이용 방법
-import products from '/data/products.js';
 import site from '/data/site.js';
 import { cardArt, starIcon } from '../lib/art.js';
 import { watchBoard } from '../lib/board.js';
+import { loadProducts } from '../lib/catalog.js';
 import { html, show } from '../lib/html.js';
 import { badge, thumb, won } from '../lib/ui.js';
 
@@ -10,11 +10,12 @@ export const title = '';
 
 const stock = (p) => html`
   <div class="stock">
-    <p><span>남은 수량</span> <strong><span class="left">확인 중</span> / ${p.total}구</strong></p>
+    <p><span>남은 수량</span> <strong><span class="left">확인 중</span> / <span class="all">${p.total}</span>구</strong></p>
     <div class="bar" aria-hidden="true"><i></i></div>
   </div>`;
 
-export default function home(root) {
+export default async function home(root) {
+  const products = await loadProducts();
   const youtube = site.youtube.url || `https://www.youtube.com/results?search_query=${encodeURIComponent(site.youtube.name)}`;
   const today = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
   const cast = site.nextBroadcast;
@@ -45,7 +46,7 @@ export default function home(root) {
             <div class="product-body">
               <div class="product-state">${badge(p.status)}</div>
               <h3><a href="/products/${p.slug}">${p.name}</a></h3>
-              <p class="muted">${p.summary}</p>
+              <p class="muted">${p.total}구 구성, ${p.summary}</p>
               <p class="price">${won(p.price)} <small>1구</small></p>
               ${stock(p)}
             </div>
@@ -66,11 +67,12 @@ export default function home(root) {
     const spots = [...root.querySelectorAll(`[data-slug="${p.slug}"]`)];
     return watchBoard(p.slug, {
       interval: 15000,
-      onData({ counts }) {
+      onData({ counts, total }) {
         const left = counts.available + counts.reserved;
         for (const el of spots) {
           el.querySelector('.left').textContent = left;
-          el.querySelector('.bar i').style.width = `${(left / p.total) * 100}%`;
+          el.querySelector('.all').textContent = total;
+          el.querySelector('.bar i').style.width = `${(left / total) * 100}%`;
           show(el.querySelector('.product-state'), badge(p.status === 'open' && !left ? 'soldout' : p.status));
         }
       },

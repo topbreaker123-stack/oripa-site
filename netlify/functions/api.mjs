@@ -3,11 +3,13 @@ import { createHash } from 'node:crypto';
 import { adminBoard, adminList, setNumbers } from '../../server/admin.mjs';
 import { completeAdult, giveConsent, startAdult, viewUser } from '../../server/adult.mjs';
 import * as auth from '../../server/auth.mjs';
-import { findProduct, loadBoard, publicBoard } from '../../server/board.mjs';
+import { loadBoard, publicBoard } from '../../server/board.mjs';
+import { adminSheet, findProduct, publicProducts } from '../../server/catalog.mjs';
 import { HttpError, assertSameOrigin, json, readJson, text } from '../../server/http.mjs';
 import * as inquiries from '../../server/inquiries.mjs';
 import * as orders from '../../server/orders.mjs';
 import { readSettings } from '../../server/settings.mjs';
+import { sheetState, syncSheet } from '../../server/sheet.mjs';
 import { limit, openStore } from '../../server/store.mjs';
 import { listVault, markShipped, requestShipping } from '../../server/vault.mjs';
 
@@ -18,8 +20,9 @@ const buyer = auth.requireBuyer;
 
 const routes = {
   // 공개
+  'GET /api/products': async (c) => ok(await publicProducts(c)),
   'GET /api/board': async (c) => {
-    const product = findProduct(c.url.searchParams.get('slug'));
+    const product = await findProduct(c, c.url.searchParams.get('slug'));
     // 방송 중 접속이 몰려도 저장소를 매번 읽지 않도록 CDN 이 2초만 대신 응답합니다.
     return json(publicBoard(product, await loadBoard(c.store, product)), {
       headers: { 'Netlify-CDN-Cache-Control': 'public, max-age=2', 'Netlify-Vary': 'query=slug' },
@@ -77,6 +80,11 @@ const routes = {
   'GET /api/admin/board': admin(async (c) => ok(await adminBoard(c, c.url.searchParams.get('slug')))),
   'POST /api/admin/numbers': admin(async (c) => ok(await setNumbers(c, await c.body()))),
   'GET /api/admin/status': admin((c) => ok({ mode: c.settings.mode, storeName: c.settings.storeName, problems: c.settings.problems })),
+  'GET /api/admin/sheet': admin(async (c) => ok(adminSheet(c, await sheetState(c)))),
+  'POST /api/admin/sheet': admin(async (c) => {
+    if (!c.settings.sheet) throw new HttpError(409, 'SHEET_OFF', '구글 시트가 아직 연결되지 않았어요.');
+    return ok(adminSheet(c, await syncSheet(c)));
+  }),
   'GET /api/admin/orders': admin(async (c) => ok(await adminList(c, 'orders'))),
   'POST /api/admin/orders/check': admin(async (c) => {
     const { uid, id } = await ids(c);
@@ -121,13 +129,14 @@ export default async function handle(req, context = {}) {
     const settings = readSettings(process.env, context.deploy?.context);
     if (req.method !== 'GET') assertSameOrigin(req, settings.siteUrl);
     const store = openStore(settings.storeName);
-    if (url.pathname !== '/api/board') await auth.ensureSecret(settings, store);
+    if (!['/api/board', '/api/products'].includes(url.pathname)) await auth.ensureSecret(settings, store);
     return await route.handler({
       req,
       url,
       settings,
       store,
       ip: context.ip,
+      waitUntil: context.waitUntil && ((job) => context.waitUntil(job)),
       id: route.pattern.exec(url.pathname).groups?.id,
       body: (max) => readJson(req, max),
     });

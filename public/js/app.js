@@ -100,10 +100,10 @@ async function render(moveFocus) {
       const params = found.match.groups || {};
       const query = new URLSearchParams(location.search);
       if (page.needsLogin && !session.user) return void navigate(`/login?next=${encodeURIComponent(location.pathname + location.search)}`, { replace: true });
-      const title = typeof page.title === 'function' ? page.title(params) : page.title;
       const done = await page.default(root, { params, query, navigate });
       if (mine !== visit) return void (typeof done === 'function' && done());
       cleanup = typeof done === 'function' ? done : null;
+      const title = typeof page.title === 'function' ? page.title(params) : page.title;
       document.title = title ? `${title} | ${site.serviceName}` : site.serviceName;
     }
   } catch (error) {
